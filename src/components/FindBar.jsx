@@ -16,6 +16,8 @@ export function FindBar({
   replaceInputRef,
   readOnly,
   onClose,
+  // Texto do campo e da região: "Localizar na nota" ou, no editor de arquivo, "Localizar no arquivo".
+  label = 'Localizar na nota',
 }) {
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
@@ -52,7 +54,7 @@ export function FindBar({
   }
 
   return (
-    <div className="find-bar no-drag" role="region" aria-label="Localizar na nota">
+    <div className="find-bar no-drag" role="region" aria-label={label}>
       <div className="find-row">
         {!readOnly && (
           <button
@@ -68,7 +70,7 @@ export function FindBar({
         <input
           ref={findInputRef}
           className="find-input"
-          placeholder="Localizar na nota"
+          placeholder={label}
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
           onKeyDown={onFindKey}
