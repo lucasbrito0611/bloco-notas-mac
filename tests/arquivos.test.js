@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { createController } from '../src/components/useOpenFiles.js'
 import {
   addOpened,
   editFile,
@@ -223,5 +224,122 @@ describe('lista e textos', () => {
     expect(openFailureMessage({ ok: false, name: 'foto.txt', error: 'binario' })).toMatch(/não parece ser um arquivo de texto/)
     expect(openFailureMessage({ ok: false, name: 'x.txt', error: 'nao-encontrado' })).toMatch(/não foi encontrado/)
     expect(openFailureMessage({ ok: false, name: 'x.txt', error: 'erro', message: 'EACCES: permission denied' })).toBe('Não foi possível abrir "x.txt".')
+  })
+})
+
+// ---------- controle de gravação (src/components/useOpenFiles.js) ----------
+
+describe('controle de gravação: espera, uma por vez e gravar ao fechar', () => {
+  let calls
+  let pending
+  let ctl
+  // saveTextFile que só responde quando o teste mandar (resolve()).
+  const fakeApi = () => ({
+    saveTextFile: vi.fn((id, text, options) => {
+      calls.push({ id, text, options })
+      return new Promise((res) => pending.push(res))
+    }),
+    reloadTextFile: vi.fn(),
+    closeTextFile: vi.fn(async () => {}),
+  })
+  const answer = async (result = { ok: true, mtimeMs: 1 }) => {
+    pending.shift()(result)
+    await vi.advanceTimersByTimeAsync(0)
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    calls = []
+    pending = []
+    globalThis.window = { notesApi: fakeApi() }
+    ctl = createController(() => {})
+    ctl.open([aberto('a', 'início')])
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    delete globalThis.window
+  })
+
+  it('abrir não grava', async () => {
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(calls).toEqual([])
+  })
+
+  it('grava uma vez, 300 ms depois da última tecla, com o texto exato', async () => {
+    ctl.edit('a', 'início\n')
+    await vi.advanceTimersByTimeAsync(200)
+    ctl.edit('a', 'início\n\nfim\n')
+    await vi.advanceTimersByTimeAsync(299)
+    expect(calls).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(calls).toEqual([{ id: 'a', text: 'início\n\nfim\n', options: { overwrite: false } }])
+  })
+
+  it('não grava em paralelo: o que foi digitado durante a gravação vai depois', async () => {
+    ctl.edit('a', 'v1')
+    await vi.advanceTimersByTimeAsync(300)
+    ctl.edit('a', 'v2')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(calls.map((c) => c.text)).toEqual(['v1'])
+    await answer()
+    await vi.advanceTimersByTimeAsync(300)
+    expect(calls.map((c) => c.text)).toEqual(['v1', 'v2'])
+    await answer()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(calls).toHaveLength(2)
+    expect(ctl.get('a').savedText).toBe('v2')
+  })
+
+  it('flushAll grava na hora, sem esperar os 300 ms', async () => {
+    ctl.edit('a', 'rápido')
+    await vi.advanceTimersByTimeAsync(100)
+    let done = false
+    const flushed = ctl.flushAll().then(() => (done = true))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(calls.map((c) => c.text)).toEqual(['rápido'])
+    expect(done).toBe(false)
+    await answer()
+    await flushed
+    expect(done).toBe(true)
+  })
+
+  it('flushAll espera a gravação em andamento e grava o texto mais novo', async () => {
+    ctl.edit('a', 'v1')
+    await vi.advanceTimersByTimeAsync(300)
+    ctl.edit('a', 'v2')
+    let done = false
+    const flushed = ctl.flushAll().then(() => (done = true))
+    await answer() // termina v1
+    expect(calls.map((c) => c.text)).toEqual(['v1', 'v2'])
+    expect(done).toBe(false)
+    await answer() // termina v2
+    await flushed
+    expect(done).toBe(true)
+    expect(ctl.get('a').savedText).toBe('v2')
+  })
+
+  it('conflito: nenhuma gravação até escolher; "Manter o meu" grava com overwrite', async () => {
+    ctl.edit('a', 'meu')
+    await vi.advanceTimersByTimeAsync(300)
+    await answer({ ok: false, error: 'alterado-fora' })
+    ctl.edit('a', 'meu mais')
+    await vi.advanceTimersByTimeAsync(2000)
+    await ctl.flushAll()
+    expect(calls).toHaveLength(1)
+
+    ctl.keepMine('a')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(calls[1]).toEqual({ id: 'a', text: 'meu mais', options: { overwrite: true } })
+    await answer()
+    expect(ctl.get('a')).toMatchObject({ status: 'ok', overwrite: false, savedText: 'meu mais' })
+  })
+
+  it('fechar avisa o principal e cancela a espera', async () => {
+    ctl.edit('a', 'x')
+    ctl.remove('a')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(calls).toEqual([])
+    expect(window.notesApi.closeTextFile).toHaveBeenCalledWith('a')
+    expect(ctl.files()).toEqual([])
   })
 })

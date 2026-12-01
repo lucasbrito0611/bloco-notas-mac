@@ -16,7 +16,7 @@ import {
 // grava um arquivo por vez e avisa o React a cada mudança.
 // O estado fica numa variável (e não só no React) para as funções sempre lerem a versão mais nova,
 // inclusive as que o TipTap guardou ao criar o editor e a que roda ao fechar a janela.
-function createController(setFiles) {
+export function createController(setFiles) {
   let files = []
   const timers = new Map()
   const inflight = new Map()
