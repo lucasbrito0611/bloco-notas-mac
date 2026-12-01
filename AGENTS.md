@@ -33,8 +33,12 @@ electron/backup.cjs       gera e lê o arquivo .notas de exportar/importar (sem 
 electron/storage.cjs      ler e gravar o notes.json com segurança: arquivo danificado, .tmp, backup (sem Electron, testável)
 electron/exportNote.cjs   exportar UMA nota: JSON do TipTap → Markdown/texto, HTML de impressão, nomes de arquivo (sem Electron, testável)
 electron/printNote.cjs    PDF e impressão de uma nota numa janela escondida (usa Electron)
+electron/openFile.cjs     arquivos .txt/.md abertos pelo Windows: argv, codificação, quebra de linha, gravação atômica, registro de ids e fila (sem Electron, testável)
 src/App.jsx               a interface: pastas, lista de notas, editor, menus e aviso de atualização
 src/components/           FindBar (localizar/substituir), PaletteModal (Ctrl+P e Ctrl+Shift+P), ContextMenu (clique direito e ordenação)
+src/components/FileEditor.jsx, useOpenFiles.js  editor dos arquivos .txt/.md e controle de gravação deles
+src/arquivos.js           lógica pura dos arquivos abertos: pasta virtual, estados, quando gravar, mensagens
+src/arquivoExterno.d.ts   contrato (só tipos) entre o processo principal e a interface para os arquivos .txt/.md
 src/notes.js              lógica pura das notas: título, prévia, nota vazia, datas, busca, ordenação, grupos, pastas, mover, duplicar, lixeira
 src/updates.js            estados do fluxo de atualização (modal, botão, download, instalação)
 src/changelog.js          novidades de cada versão (janela "Novidades") e comparação de versões
@@ -46,19 +50,21 @@ src/editor/blocks.js      atalhos de linhas e blocos no estilo do VS Code (mover
 src/editor/multiCursor.js múltiplos cursores (Ctrl+D, Ctrl+Alt+L, Alt+Clique...)
 src/editor/search.js      localizar e substituir dentro da nota
 src/editor/indent.js      recuo com Ctrl+] e Ctrl+[
+src/editor/plainText.js   texto simples ↔ documento do TipTap (uma linha = um parágrafo) e extensões do editor de arquivos
 src/editor/docText.js     mapeia texto plano ↔ posições do ProseMirror (usado pela busca e pelos cursores)
 src/styles.css            visual, com tokens de cor em :root e tema escuro via prefers-color-scheme
 src/main.jsx              entrada do React; fora do Electron, cai num notesApi que usa localStorage
 tests/                    testes unitários (Vitest)
 build/icon.svg            fonte do ícone (desenho original, inspirado no Notas)
 build/make-icon.cjs       gera build/icon.ico e build/icon.png a partir do SVG
+build/installer.nsh       registra o Notas para .txt e .md ("Abrir com", Aplicativos padrão) ao instalar e desfaz ao desinstalar
 .github/workflows/test.yml     roda os testes e o build em todo push na main e em PRs
 .github/workflows/release.yml  roda os testes e, se passarem, gera e publica o instalador quando uma tag v* é enviada
 ```
 
 A comunicação interface ↔ disco é feita por IPC: `window.notesApi.save(data)` → `ipcMain.handle('notes:save')`. É o equivalente local de um `fetch` para uma API.
 
-API exposta em `window.notesApi`: `load`, `save`, `saveAttachment({ name, type, bytes })`, `openAttachment(url)`, `cleanupAttachments(urlsEmUso)`, `exportNotes(data, urlsEmUso)`, `importNotes()`, `exportNote(formato, { title, html, doc })` (formato `'pdf' | 'md' | 'txt'`), `printNote({ title, html, doc })`, `onBeforeClose(callback)`, `confirmClose()`, `version`, `getUpdate`, `downloadUpdate`, `installUpdate`, `onUpdate(callback)`. Todo método novo precisa de uma versão vazia em `src/main.jsx` (o `notesApi` de fallback), senão o `npm run dev` no navegador quebra.
+API exposta em `window.notesApi`: `load`, `save`, `saveAttachment({ name, type, bytes })`, `openAttachment(url)`, `cleanupAttachments(urlsEmUso)`, `exportNotes(data, urlsEmUso)`, `importNotes()`, `exportNote(formato, { title, html, doc })` (formato `'pdf' | 'md' | 'txt'`), `printNote({ title, html, doc })`, `onBeforeClose(callback)`, `confirmClose()`, `version`, `getUpdate`, `downloadUpdate`, `installUpdate`, `onUpdate(callback)`, e para os arquivos .txt/.md: `takeOpenFiles()`, `onOpenFiles(callback)`, `saveTextFile(id, texto, { overwrite })`, `reloadTextFile(id)`, `closeTextFile(id)` (tipos em `src/arquivoExterno.d.ts`). Todo método novo precisa de uma versão vazia em `src/main.jsx` (o `notesApi` de fallback), senão o `npm run dev` no navegador quebra.
 
 Coloque lógica nova que não dependa de React ou Electron em `src/notes.js` (ou em `electron/attachments.cjs`, se for do lado do disco) e escreva testes para ela.
 
@@ -118,6 +124,19 @@ Não confundir com o `.notas`, que leva todas as notas. Aqui é a nota aberta, p
 - PDF e impressão abrem uma janela escondida (`printNote.cjs`) com `sandbox`, sem scripts (CSP em `buildPrintHtml`), sem navegação e com a fonte Inter embutida em base64. Ela é sempre destruída no fim.
 - Markdown: as imagens e anexos usados vão para `<nome>.assets/`, ao lado do `.md`, e só são copiados os endereços `notas://anexos/` que existem (`resolveAttachment`). Links `http(s)` ficam como estão.
 - O nome do arquivo é higienizado (`safeExportName`) na interface **e** no processo principal, que não confia no que recebe.
+
+### Arquivos .txt e .md abertos pelo Windows
+
+Duplo clique ou "Abrir com" num `.txt`/`.md` chama `"Notas.exe" "caminho"`. O arquivo abre na pasta virtual **"Arquivos abertos"** e é editado como texto simples, com as edições gravadas **no próprio arquivo**, como no Bloco de Notas.
+
+- **Não é uma nota:** não entra no `notes.json`, na busca, no `.notas` nem no `mergeData`. Na pasta de arquivos a nota aberta é `null`, então exportar, imprimir, fixar e apagar não agem. "Salvar nas notas" copia o texto para uma nota nova em "Notas".
+- **Chegada:** o `main.cjs` guarda os caminhos numa fila (`createOpenQueue`). A interface assina `onOpenFiles` e depois chama `takeOpenFiles()` ao carregar. Com o app já aberto, a segunda instância repassa os argumentos por `requestSingleInstanceLock({ argv, cwd, defaultApp })` (`additionalData`; o `argv` do evento `second-instance` pode vir reordenado pelo Chromium) e a janela vem para a frente.
+- **Segurança:** a interface só conhece o `id`. O principal guarda `id → caminho` e nunca grava num caminho que veio da interface.
+- **Leitura:** UTF-8 (com ou sem BOM), UTF-16LE com BOM e windows-1252 como reserva. A quebra de linha (`\r\n` ou `\n`) é detectada e mantida ao gravar. Acima de 5 MB ou binário, não abre (`MAX_BYTES` em `openFile.cjs`, `MAX_FILE_BYTES` em `arquivos.js`: os dois precisam bater). Arquivo somente leitura abre só para leitura (`readOnly`).
+- **Gravação:** 300 ms depois da última tecla, uma por vez por arquivo (`useOpenFiles.js`), e só quando o texto difere do que está no disco: é isso que garante que abrir não grava. É atômica (`.tmp` na mesma pasta + `fsync` + `rename`). Se outro programa mudou o arquivo, volta `alterado-fora` e a interface oferece "Manter o meu" (`overwrite: true`) ou "Recarregar". Ao fechar a janela, os arquivos pendentes são gravados junto com as notas.
+- **Registro no Windows:** `build/installer.nsh`, tudo em `HKCU`: ProgIds `Notas.txt`/`Notas.md`, `OpenWithProgids`, `Applications\Notas.exe` e `Capabilities` + `RegisteredApplications` (para aparecer em Configurações › Aplicativos padrão). O Windows não deixa um app virar padrão sozinho: o usuário escolhe.
+- **Não use `build.fileAssociations`.** A macro do electron-builder grava o valor padrão de `HKCU\Software\Classes\.txt` (toma o .txt do usuário), a desinstalação não desfaz isso (o .txt fica sem programa) e o comando sai sem aspas. No `installer.nsh`, nunca escreva nem apague o valor padrão de `.txt`/`.md`, nunca toque em `UserChoice` e não use `DeleteRegKey /ifempty` nessas chaves.
+- **O `customUnInstall` só apaga o registro fora de atualização** (`${ifNot} ${isUpdated}`): na atualização automática o instalador novo roda o desinstalador antigo, e apagar o ProgId nesse meio-tempo pode fazer o Windows desfazer a escolha do usuário.
 
 ### Limpeza de anexos
 
@@ -187,6 +206,8 @@ Use `minor` para recursos novos e `patch` para correções. A versão do `packag
 - **Fechar a janela espera a interface.** Se mexer no `close` do `main.cjs`, lembre que `quitAndInstall` (atualização) passa por ele. O limite de 2 s evita travar, mas esse fluxo só foi verificado por leitura de código.
 - **Comandos de tabela, um por vez.** `addRowAfter`, `addColumnAfter` etc. não funcionam encadeados na mesma `chain()` (as posições ficam desatualizadas e dá "Position out of range"). Rode um comando por chamada.
 - **Testar o app sem mexer nas notas de verdade.** O app instalado e o `npm start` usam a mesma pasta `%APPDATA%\Notas`. Para testes, defina `NOTAS_DATA_DIR` com outra pasta (veja `main.cjs`).
+- **Tamanho do pacote.** `build.electronLanguages` leva só `pt-BR` e `en-US`. `dependencies` só tem o que `electron/*.cjs` usa em tempo de execução (`adm-zip`, `electron-updater` e `@fontsource-variable/inter`, que o `printNote.cjs` lê para embutir a fonte no PDF: sem ela, o PDF cai em silêncio para a Segoe UI). React e TipTap ficam em `devDependencies`, porque o Vite já os empacota. Um pacote novo usado em `electron/` precisa ir para `dependencies`, senão o app instalado quebra e **nenhum teste avisa** (os testes rodam com tudo instalado). Confira com `npx @electron/asar list release/win-unpacked/resources/app.asar` e teste o `win-unpacked`. `compression: "maximum"` não ajuda: o electron-builder já comprime no máximo.
+- **Abertura.** `electron-updater`, `backup.cjs`, `exportNote.cjs` e `printNote.cjs` são carregados sob demanda (`require` dentro da função), e a janela nasce com `show: false` e aparece no `ready-to-show`. Não volte esses `require` para o topo do `main.cjs`.
 - **Não deixe o electron-builder publicar sozinho** (`--publish always`). Ele envia os arquivos em paralelo, cada envio tenta criar a release e um deles quebra com "Unexpected end of JSON input". Por isso o workflow gera com `--publish never` e publica com `gh release create`.
 
 ## Próximos passos

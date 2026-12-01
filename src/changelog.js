@@ -3,6 +3,15 @@
 // Antes de `npm version`, adicione aqui a entrada da versão nova: sem ela os testes falham e o release não sai.
 export const CHANGELOG = [
   {
+    version: '1.9.0',
+    items: [
+      'Agora o Notas abre arquivos de texto (.txt) e Markdown (.md). Clique com o botão direito no arquivo, escolha "Abrir com" e depois Notas. O que você escrever é salvo no próprio arquivo, como no Bloco de Notas.',
+      'O botão "Salvar nas notas" copia o texto do arquivo para uma nota nova. Se outro programa mudar o arquivo enquanto ele está aberto, o Notas avisa e você escolhe qual versão manter.',
+      'Para abrir esses arquivos sempre no Notas, escolha-o em Configurações › Aplicativos › Aplicativos padrão.',
+      'O Notas ficou mais leve: o download é menor, o app ocupa menos espaço no computador e não mostra mais uma janela vazia ao abrir.',
+    ],
+  },
+  {
     version: '1.8.0',
     items: [
       'Clique com o botão direito numa nota para fixar, mover para outra pasta, duplicar ou apagar. Também dá para arrastar a nota até uma pasta e escolher como a lista é ordenada (por edição, criação ou título).',

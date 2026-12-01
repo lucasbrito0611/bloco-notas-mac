@@ -35,6 +35,7 @@ Decidi construir o meu próprio. Este projeto recria a experiência do Notas do 
 - **Links**: colo um endereço sobre um texto selecionado e ele vira link; endereços digitados também. Ctrl+clique abre no navegador.
 - **Exportar uma nota** como PDF, Markdown ou texto, e **imprimir**, pela paleta de comandos (`Ctrl+Shift+P`).
 - **Proteção das notas**: o app salva antes de fechar, só abre uma janela por vez e, se o arquivo de notas for danificado, guarda uma cópia dele em vez de sobrescrevê-lo.
+- **Abrir arquivos .txt e .md**: com "Abrir com" → Notas, o arquivo abre numa pasta "Arquivos abertos" e o que eu escrevo é salvo nele mesmo, como no Bloco de Notas. Se eu quiser guardar o texto, "Salvar nas notas" copia para uma nota.
 - **Busca** que ignora acentos.
 - **Notas fixadas** no topo e lista agrupada por data (Hoje, Ontem, 7 dias…).
 - **Visual nativo do Windows 11**, com o efeito Mica na barra lateral e tema claro/escuro automático.
@@ -66,6 +67,8 @@ build/icon.svg        → o ícone do app
 **[⬇️ Baixar o Notas para Windows](https://github.com/lucasbrito0611/bloco-notas-mac/releases/latest/download/Notas-Setup.exe)**
 
 Esse link sempre baixa a versão mais recente. É só abrir o `Notas-Setup.exe` e instalar. Depois disso, você não precisa baixar de novo: quando sai uma versão nova, o app pergunta se você quer atualizar. Se aceitar, ele baixa, instala e abre de novo sozinho. Se preferir deixar para depois, fica um botão **Atualizar** no topo da janela. As versões anteriores ficam na página de [Releases](https://github.com/lucasbrito0611/bloco-notas-mac/releases).
+
+> Para abrir arquivos `.txt` e `.md` sempre no Notas, clique com o botão direito num arquivo, **Abrir com → Escolher outro aplicativo → Notas** e marque **Sempre**. Ou vá em Configurações › Aplicativos › Aplicativos padrão › Notas. Não escolha o `Notas-Setup.exe`: ele é o instalador e instalaria o app de novo a cada arquivo.
 
 > Na primeira vez, o Windows pode mostrar **"O Windows protegeu o computador"**. Isso acontece porque o instalador não tem assinatura digital paga. Clique em **Mais informações → Executar assim mesmo**.
 
@@ -181,6 +184,7 @@ O ícone fica em `build/icon.svg`. Depois de editar, rode `npm run icon` para ge
 - [x] Menu de contexto, mover notas entre pastas, duplicar e ordenar
 - [x] Links, exportar uma nota (PDF, Markdown, texto) e imprimir
 - [x] Proteção contra perda de notas (salvar ao fechar, cópia do arquivo danificado)
+- [x] Abrir e editar arquivos `.txt` e `.md` (e um app mais leve)
 - [ ] Sincronização entre computadores
 
 ---
