@@ -1,14 +1,13 @@
 const { app, BrowserWindow, ipcMain, nativeTheme, protocol, net, shell, dialog, Menu } = require('electron')
-const { autoUpdater } = require('electron-updater')
 const path = require('node:path')
 const fs = require('node:fs')
 const { pathToFileURL } = require('node:url')
 const attachments = require('./attachments.cjs')
-const backup = require('./backup.cjs')
 const storage = require('./storage.cjs')
-const exportNote = require('./exportNote.cjs')
-const printNote = require('./printNote.cjs')
 const openFile = require('./openFile.cjs')
+
+// O que não é preciso para a janela aparecer só é carregado quando alguém usa (require dentro da função):
+// backup.cjs (adm-zip), exportNote.cjs, printNote.cjs e electron-updater deixam a abertura mais lenta se entrarem logo de início.
 
 const isDev = process.argv.includes('--dev')
 
@@ -98,15 +97,16 @@ function cleanupAttachments(referencedUrls) {
 
 // ---------- exportar e importar (arquivo .notas) ----------
 
-const backupFilter = { name: 'Backup do Notas', extensions: [backup.EXTENSION] }
+const backupFilter = (backup) => ({ name: 'Backup do Notas', extensions: [backup.EXTENSION] })
 
 // Devolve false se o usuário cancelar a janela de salvar.
 async function exportNotes(data, referencedUrls) {
+  const backup = require('./backup.cjs')
   const today = new Date().toLocaleDateString('sv-SE') // 2026-10-30
   const { canceled, filePath } = await dialog.showSaveDialog(win, {
     title: 'Exportar notas',
     defaultPath: path.join(app.getPath('documents'), `Notas ${today}.${backup.EXTENSION}`),
-    filters: [backupFilter],
+    filters: [backupFilter(backup)],
   })
   if (canceled || !filePath) return false
   backup.writeBackup(filePath, data, attachmentsDir(), referencedUrls)
@@ -115,9 +115,10 @@ async function exportNotes(data, referencedUrls) {
 
 // Devolve null se o usuário cancelar; senão, as notas do arquivo (a interface junta com as atuais).
 async function importNotes() {
+  const backup = require('./backup.cjs')
   const { canceled, filePaths } = await dialog.showOpenDialog(win, {
     title: 'Importar notas',
-    filters: [backupFilter],
+    filters: [backupFilter(backup)],
     properties: ['openFile'],
   })
   if (canceled || !filePaths[0]) return null
@@ -136,6 +137,7 @@ const EXPORT_FORMATS = {
 // e devolve a função que diz o caminho relativo de cada um (para os links do Markdown).
 // Só copia endereços notas://anexos/ que existem de verdade: nada de caminhos arbitrários.
 function copyNoteAssets(doc, mdFile) {
+  const exportNote = require('./exportNote.cjs')
   const folderName = `${path.basename(mdFile, path.extname(mdFile))}.assets`
   const found = exportNote
     .assetSources(doc)
@@ -155,6 +157,8 @@ function copyNoteAssets(doc, mdFile) {
 
 // note = { title, html, doc } (doc é o JSON do editor). Devolve false se o usuário cancelar.
 async function exportOneNote(format, note) {
+  const exportNote = require('./exportNote.cjs')
+  const printNote = require('./printNote.cjs')
   const kind = EXPORT_FORMATS[format]
   if (!kind) throw new Error(`Formato desconhecido: ${format}`)
   // O nome é higienizado aqui também: o processo principal não confia no que vem da interface.
@@ -236,6 +240,7 @@ function createWindow() {
     minWidth: 760,
     minHeight: 480,
     title: 'Notas',
+    show: false, // aparece só quando a primeira tela estiver pintada (ready-to-show), sem janela vazia piscando
     // Instalado, a janela usa o ícone do próprio Notas.exe; rodando pelo npm, aponta para o arquivo.
     icon: app.isPackaged ? undefined : path.join(__dirname, '..', 'build', 'icon.ico'),
     backgroundMaterial: 'mica',
@@ -275,6 +280,15 @@ function createWindow() {
     win.webContents.send('app:before-close')
   })
 
+  // Mostra a janela quando o conteúdo está pronto. Se algo impedir o ready-to-show (falha ao carregar a página),
+  // a janela aparece mesmo assim: melhor uma janela com erro do que um app invisível.
+  const mostrar = () => {
+    if (win && !win.isDestroyed() && !win.isVisible()) win.show()
+  }
+  win.once('ready-to-show', mostrar)
+  win.webContents.once('did-fail-load', mostrar)
+  setTimeout(mostrar, 5000)
+
   // Página (re)carregando: o que chegar até o próximo takeOpenFiles() espera na fila, em vez de ir para uma página sem ouvinte.
   win.webContents.on('did-start-loading', () => filaArquivos.reset())
 
@@ -295,6 +309,7 @@ function createWindow() {
 let lastUpdateEvent = null
 
 function setupUpdates() {
+  const { autoUpdater } = require('electron-updater')
   // Só verifica; o download começa quando o usuário aceitar no modal.
   autoUpdater.autoDownload = false
   // Se o usuário recusou, nada é instalado escondido ao fechar o app.
@@ -320,7 +335,7 @@ ipcMain.handle('notes:save', (_e, data) => saveData(data))
 ipcMain.handle('notes:export', (_e, data, referencedUrls) => exportNotes(data, referencedUrls))
 ipcMain.handle('notes:import', () => importNotes())
 ipcMain.handle('note:export', (_e, format, note) => exportOneNote(format, note))
-ipcMain.handle('note:print', (_e, note) => printNote.printNote(win, note))
+ipcMain.handle('note:print', (_e, note) => require('./printNote.cjs').printNote(win, note))
 ipcMain.handle('attachments:save', (_e, file) => saveAttachment(file))
 ipcMain.handle('attachments:cleanup', (_e, referencedUrls) => cleanupAttachments(referencedUrls))
 ipcMain.handle('attachments:open', (_e, url) => {
@@ -328,9 +343,9 @@ ipcMain.handle('attachments:open', (_e, url) => {
   if (file) return shell.openPath(file)
 })
 ipcMain.handle('update:get', () => lastUpdateEvent)
-ipcMain.handle('update:download', () => autoUpdater.downloadUpdate())
+ipcMain.handle('update:download', () => require('electron-updater').autoUpdater.downloadUpdate())
 // quitAndInstall(isSilent, isForceRunAfter): instala sem mostrar a tela do instalador e reabre o app sozinho.
-ipcMain.handle('update:install', () => autoUpdater.quitAndInstall(true, true))
+ipcMain.handle('update:install', () => require('electron-updater').autoUpdater.quitAndInstall(true, true))
 ipcMain.handle('files:take', () => filaArquivos.take())
 ipcMain.handle('files:save', (_e, id, text, options) => arquivosAbertos.save(id, text, { overwrite: options?.overwrite === true }))
 ipcMain.handle('files:reload', (_e, id) => arquivosAbertos.reload(id))
