@@ -210,16 +210,24 @@ describe('gravação atômica', () => {
 })
 
 describe('arquivos abertos (createRegistry)', () => {
-  it('abrir o mesmo caminho de novo (outras maiúsculas) devolve o mesmo id, relido do disco', () => {
+  it('abrir o mesmo caminho de novo devolve o mesmo id, relido do disco', () => {
     const f = arquivo('lista.txt', 'um')
     const r = createRegistry()
     const a = r.open(f)
     expect(a).toMatchObject({ ok: true, name: 'lista.txt', text: 'um', encoding: 'utf8' })
     fs.writeFileSync(f, 'dois')
-    const b = r.open(f.toUpperCase().replace(/^(.):/, (m) => m.toLowerCase()))
+    const b = r.open(f)
     expect(b.id).toBe(a.id)
     expect(b.text).toBe('dois')
     expect(r.open(arquivo('outra.txt', 'x')).id).not.toBe(a.id)
+  })
+
+  // Só no Windows: lá "LISTA.TXT" e "lista.txt" são o mesmo arquivo. O CI roda em Linux, que diferencia maiúsculas.
+  it.runIf(process.platform === 'win32')('no Windows, o mesmo caminho com outras maiúsculas devolve o mesmo id', () => {
+    const f = arquivo('lista.txt', 'um')
+    const r = createRegistry()
+    const a = r.open(f)
+    expect(r.open(f.toUpperCase().replace(/^(.):/, (m) => m.toLowerCase())).id).toBe(a.id)
   })
 
   it('grava de volta no próprio arquivo: UTF-16 com CRLF continua UTF-16 com CRLF', () => {
