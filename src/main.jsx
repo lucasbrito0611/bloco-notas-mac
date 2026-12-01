@@ -31,6 +31,12 @@ if (!window.notesApi) {
     downloadUpdate: async () => {},
     installUpdate: async () => {},
     onUpdate: () => () => {},
+    // Abrir .txt/.md do Windows só existe no app de verdade.
+    takeOpenFiles: async () => [],
+    onOpenFiles: () => () => {},
+    saveTextFile: async () => ({ ok: false, error: 'erro', message: 'Só funciona no app instalado.' }),
+    reloadTextFile: async () => ({ ok: false, path: '', name: '', error: 'erro', message: 'Só funciona no app instalado.' }),
+    closeTextFile: async () => {},
     // No navegador, o localStorage já grava na hora: não há nada a fazer antes de fechar.
     onBeforeClose: () => () => {},
     confirmClose: async () => {},

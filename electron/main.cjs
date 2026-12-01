@@ -8,6 +8,7 @@ const backup = require('./backup.cjs')
 const storage = require('./storage.cjs')
 const exportNote = require('./exportNote.cjs')
 const printNote = require('./printNote.cjs')
+const openFile = require('./openFile.cjs')
 
 const isDev = process.argv.includes('--dev')
 
@@ -185,11 +186,37 @@ function serveAttachments() {
 
 let win
 
+// ---------- arquivos .txt e .md abertos pelo Windows (duplo clique, "Abrir com") ----------
+
+// Ficam fora do notes.json: a interface edita o texto e o principal grava de volta no próprio arquivo.
+// A interface só fala por id; o caminho nunca vem dela (ver openFile.cjs e src/arquivoExterno.d.ts).
+const arquivosAbertos = openFile.createRegistry()
+const filaArquivos = openFile.createOpenQueue({
+  open: (caminho) => arquivosAbertos.open(caminho),
+  send: (lote) => {
+    if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('files:open', lote)
+  },
+})
+
+// Argumentos de uma instância do app. A segunda instância manda os dela pelo lock (additionalData),
+// porque o argv do evento 'second-instance' pode vir reordenado ou com extras do Chromium.
+const argumentosDesta = { argv: process.argv, cwd: process.cwd(), defaultApp: !!process.defaultApp }
+const arquivosDe = ({ argv, cwd, defaultApp }) => openFile.filesFromArgv(argv, { isDev: !!defaultApp, cwd })
+
 // Só uma janela do Notas por vez: duas instâncias gravariam o mesmo notes.json uma por cima da outra.
-// Como um "app já aberto" no navegador: a segunda vez só traz a primeira para frente.
-const primeiraInstancia = app.requestSingleInstanceLock()
+// Como um "app já aberto" no navegador: a segunda vez só traz a primeira para frente (e repassa o arquivo, se tiver).
+const primeiraInstancia = app.requestSingleInstanceLock(argumentosDesta)
 if (!primeiraInstancia) app.quit()
-app.on('second-instance', () => {
+else filaArquivos.receive(arquivosDe(argumentosDesta)) // ainda sem interface: espera na fila até o takeOpenFiles()
+app.on('second-instance', (_event, commandLine, workingDirectory, additionalData) => {
+  const dados = Array.isArray(additionalData?.argv)
+    ? {
+        argv: additionalData.argv,
+        cwd: typeof additionalData.cwd === 'string' ? additionalData.cwd : workingDirectory,
+        defaultApp: additionalData.defaultApp === true,
+      }
+    : { argv: commandLine, cwd: workingDirectory, defaultApp: !!process.defaultApp }
+  filaArquivos.receive(arquivosDe(dados))
   if (!win) return
   if (win.isMinimized()) win.restore()
   win.show()
@@ -248,6 +275,9 @@ function createWindow() {
     win.webContents.send('app:before-close')
   })
 
+  // Página (re)carregando: o que chegar até o próximo takeOpenFiles() espera na fila, em vez de ir para uma página sem ouvinte.
+  win.webContents.on('did-start-loading', () => filaArquivos.reset())
+
   // Links dentro das notas abrem no navegador, não dentro do app.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^(https?|mailto):/i.test(url)) shell.openExternal(url)
@@ -301,6 +331,10 @@ ipcMain.handle('update:get', () => lastUpdateEvent)
 ipcMain.handle('update:download', () => autoUpdater.downloadUpdate())
 // quitAndInstall(isSilent, isForceRunAfter): instala sem mostrar a tela do instalador e reabre o app sozinho.
 ipcMain.handle('update:install', () => autoUpdater.quitAndInstall(true, true))
+ipcMain.handle('files:take', () => filaArquivos.take())
+ipcMain.handle('files:save', (_e, id, text, options) => arquivosAbertos.save(id, text, { overwrite: options?.overwrite === true }))
+ipcMain.handle('files:reload', (_e, id) => arquivosAbertos.reload(id))
+ipcMain.handle('files:close', (_e, id) => arquivosAbertos.close(id))
 ipcMain.handle('app:version', () => app.getVersion())
 // A interface avisa que já gravou; aí a janela pode fechar.
 ipcMain.handle('app:close-ready', () => confirmarGravacao?.())
