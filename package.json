@@ -53,6 +53,10 @@
       "output": "release",
       "buildResources": "build"
     },
+    "electronLanguages": [
+      "pt-BR",
+      "en-US"
+    ],
     "files": [
       "dist/**",
       "electron/**",
