@@ -564,12 +564,6 @@ export default function App() {
     let cancelled = false
     let unsubscribe = () => {}
     ;(async () => {
-      // Só no navegador em desenvolvimento, com ?mock-arquivos na URL (some do build: DEV é false lá).
-      if (import.meta.env.DEV && new URLSearchParams(location.search).has('mock-arquivos')) {
-        const { installMockArquivos } = await import('./dev/mockArquivos.js')
-        installMockArquivos(window.notesApi)
-      }
-      if (cancelled) return
       // Primeiro escuta, depois pega a fila: assim nenhum arquivo se perde entre as duas chamadas.
       unsubscribe = window.notesApi.onOpenFiles?.(receiveFiles) || (() => {})
       const queued = await window.notesApi.takeOpenFiles?.()

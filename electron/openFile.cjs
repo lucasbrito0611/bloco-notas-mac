@@ -149,7 +149,8 @@ function readTextFile(file) {
     const buf = fs.readFileSync(fd)
     if (buf.length > MAX_BYTES) return grande(buf.length) // cresceu enquanto lia
     const r = decodeText(buf)
-    return r.ok ? { ...r, mtimeMs: st.mtimeMs } : r
+    // No Windows, "somente leitura" aparece como falta do bit de escrita: a interface já abre o arquivo só para leitura.
+    return r.ok ? { ...r, mtimeMs: st.mtimeMs, readOnly: !(st.mode & 0o200) } : r
   } catch (err) {
     return { ok: false, ...erroDoDisco(err) }
   } finally {
@@ -219,7 +220,7 @@ function createRegistry() {
       idPorCaminho.set(chave, id)
     }
     porId.set(id, { path: full, encoding: r.encoding, eol: r.eol, mtimeMs: r.mtimeMs })
-    return { ok: true, id, path: full, name, text: r.text, encoding: r.encoding, eol: r.eol, mtimeMs: r.mtimeMs }
+    return { ok: true, id, path: full, name, text: r.text, encoding: r.encoding, eol: r.eol, mtimeMs: r.mtimeMs, readOnly: r.readOnly }
   }
 
   function save(id, texto, { overwrite = false } = {}) {

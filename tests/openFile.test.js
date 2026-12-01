@@ -281,7 +281,10 @@ describe('arquivos abertos (createRegistry)', () => {
     const f = arquivo('ro.txt', 'fixo')
     fs.chmodSync(f, 0o444)
     const r = createRegistry()
-    const { id } = r.open(f)
+    const { id, readOnly } = r.open(f)
+    expect(readOnly).toBe(true) // a interface já abre só para leitura
+    expect(r.open(arquivo('rw.txt', 'livre')).readOnly).toBe(false)
+    fs.rmSync(path.join(dir, 'rw.txt'))
     expect(r.save(id, 'tentativa')).toMatchObject({ ok: false, error: 'sem-permissao' })
     expect(r.save(id, 'tentativa', { overwrite: true })).toMatchObject({ ok: false, error: 'sem-permissao' })
     expect(fs.readFileSync(f, 'utf8')).toBe('fixo')

@@ -29,6 +29,8 @@ export interface ArquivoAberto {
   eol: '\r\n' | '\n'
   /** Data de modificação no disco quando foi lido/gravado pela última vez. */
   mtimeMs: number
+  /** O arquivo é somente leitura no disco: a interface já abre só para leitura (gravar daria 'sem-permissao'). */
+  readOnly: boolean
 }
 
 export type ErroAbrir = 'nao-encontrado' | 'grande-demais' | 'binario' | 'sem-permissao' | 'erro'

@@ -61,14 +61,19 @@
 !macroend
 
 !macro customUnInstall
-  !insertmacro NOTAS_DESREGISTRAR_TIPO "txt" "Notas.txt"
-  !insertmacro NOTAS_DESREGISTRAR_TIPO "md" "Notas.md"
+  # Numa atualização automática, o instalador novo roda o desinstalador antigo (--updated) e grava tudo de novo logo depois.
+  # Apagar aqui deixaria o Notas.txt sumido por alguns segundos, e o Windows pode desfazer a escolha do usuário
+  # ("um padrão de aplicativo foi redefinido"). Por isso só apaga numa desinstalação de verdade.
+  ${ifNot} ${isUpdated}
+    !insertmacro NOTAS_DESREGISTRAR_TIPO "txt" "Notas.txt"
+    !insertmacro NOTAS_DESREGISTRAR_TIPO "md" "Notas.md"
 
-  DeleteRegValue HKCU "Software\RegisteredApplications" "Notas"
-  DeleteRegKey HKCU "${NOTAS_CAPABILITIES}"
-  # Software\Notas só tem a chave Capabilities, criada acima.
-  DeleteRegKey /ifempty HKCU "Software\Notas"
-  DeleteRegKey HKCU "Software\Classes\Applications\${APP_EXECUTABLE_FILENAME}"
+    DeleteRegValue HKCU "Software\RegisteredApplications" "Notas"
+    DeleteRegKey HKCU "${NOTAS_CAPABILITIES}"
+    # Software\Notas só tem a chave Capabilities, criada acima.
+    DeleteRegKey /ifempty HKCU "Software\Notas"
+    DeleteRegKey HKCU "Software\Classes\Applications\${APP_EXECUTABLE_FILENAME}"
 
-  System::Call 'shell32::SHChangeNotify(i, i, i, i) v (0x08000000, 0, 0, 0)'
+    System::Call 'shell32::SHChangeNotify(i, i, i, i) v (0x08000000, 0, 0, 0)'
+  ${endIf}
 !macroend
