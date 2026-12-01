@@ -7,6 +7,10 @@ import { CHANGELOG, newsSince } from './changelog.js'
 import { FindBar } from './components/FindBar.jsx'
 import { PaletteModal } from './components/PaletteModal.jsx'
 import { ContextMenu } from './components/ContextMenu.jsx'
+import { FileEditor } from './components/FileEditor.jsx'
+import { useOpenFiles } from './components/useOpenFiles.js'
+import { OPEN_FILES, filterFiles, folderOf, extOf, hasPendingEdit, openFailureMessage } from './arquivos.js'
+import { textToHtml } from './editor/plainText.js'
 import appIcon from '../build/icon.png'
 import {
   ALL,
@@ -65,6 +69,7 @@ const ICONS = {
   import: 'M12 15V3M7 10l5 5 5-5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4',
   close: 'M18 6 6 18M6 6l12 12',
   sort: 'M3 8l4-4 4 4M7 4v16M21 16l-4 4-4-4M17 20V4',
+  fileText: 'M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8',
 }
 
 function Icon({ name, size = 18 }) {
@@ -425,11 +430,35 @@ function NewsModal({ entries, title, onClose }) {
   )
 }
 
+// Arquivos que o Windows mandou abrir, mas não deu (grande demais, não é texto, sumiu...).
+function OpenFailuresModal({ failures, onClose }) {
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="modal" role="alertdialog" aria-labelledby="open-fail-title" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+        <img className="modal-icon" src={appIcon} alt="" />
+        <h2 id="open-fail-title">{failures.length === 1 ? 'Não foi possível abrir o arquivo' : 'Não foi possível abrir alguns arquivos'}</h2>
+        {failures.map((f, i) => (
+          <p key={`${f.path}-${i}`} className="open-fail">
+            {openFailureMessage(f)}
+          </p>
+        ))}
+        <div className="modal-actions">
+          <button className="btn primary" autoFocus onClick={onClose}>
+            OK
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // ---------- app ----------
 
 // O Electron embrulha os erros do processo principal ("Error invoking remote method..."); fica só a mensagem.
 const ipcError = (err) => String(err?.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 const clampZoom = (v) => Math.round(Math.min(1.8, Math.max(0.7, v)) * 10) / 10
+// Pastas que não existem de verdade: não dá para renomear nem soltar notas nelas (a lixeira aceita soltar).
+const isVirtualFolder = (id) => id === ALL || id === TRASH || id === OPEN_FILES
 
 export default function App() {
   const [data, setData] = useState(null)
@@ -461,6 +490,10 @@ export default function App() {
   const [news, setNews] = useState(null)
   // Muda a cada importação, para o editor recarregar a nota aberta se ela veio atualizada no arquivo.
   const [imports, setImports] = useState(0)
+  // Arquivos .txt/.md abertos pelo Windows (pasta virtual "Arquivos abertos"). Não são notas.
+  const [openFiles, filesCtl] = useOpenFiles()
+  const [fileId, setFileId] = useState(null)
+  const [openFailures, setOpenFailures] = useState([])
   const searchRef = useRef(null)
   const sidebarRef = useRef(null)
   const editorRef = useRef(null)
@@ -504,12 +537,49 @@ export default function App() {
       window.notesApi.onBeforeClose(() => {
         const current = dataRef.current
         const saved = current ? window.notesApi.save(current) : Promise.resolve()
-        saved
-          .catch((err) => console.error('Falha ao gravar antes de fechar:', err))
-          .finally(() => window.notesApi.confirmClose())
+        // Notas e arquivos abertos gravam em paralelo; o principal fecha de qualquer jeito depois de 2 s.
+        Promise.all([saved.catch((err) => console.error('Falha ao gravar antes de fechar:', err)), filesCtl.flushAll()]).finally(() =>
+          window.notesApi.confirmClose(),
+        )
       }),
     [],
   )
+
+  // Arquivos que o Windows mandou abrir: a fila guardada antes da interface carregar e os que chegarem depois.
+  // O app vai direto para o último arquivo, sem abrir a barra lateral à força.
+  const receiveFiles = useCallback(
+    (results) => {
+      const { selectId, failures } = filesCtl.open(results)
+      if (selectId) {
+        setFolderId(OPEN_FILES)
+        setFileId(selectId)
+        setQuery('')
+      }
+      if (failures.length) setOpenFailures((prev) => [...prev, ...failures])
+    },
+    [filesCtl],
+  )
+
+  useEffect(() => {
+    let cancelled = false
+    let unsubscribe = () => {}
+    ;(async () => {
+      // Só no navegador em desenvolvimento, com ?mock-arquivos na URL (some do build: DEV é false lá).
+      if (import.meta.env.DEV && new URLSearchParams(location.search).has('mock-arquivos')) {
+        const { installMockArquivos } = await import('./dev/mockArquivos.js')
+        installMockArquivos(window.notesApi)
+      }
+      if (cancelled) return
+      // Primeiro escuta, depois pega a fila: assim nenhum arquivo se perde entre as duas chamadas.
+      unsubscribe = window.notesApi.onOpenFiles?.(receiveFiles) || (() => {})
+      const queued = await window.notesApi.takeOpenFiles?.()
+      if (!cancelled && queued?.length) receiveFiles(queued)
+    })()
+    return () => {
+      cancelled = true
+      unsubscribe()
+    }
+  }, [receiveFiles])
 
   useEffect(() => {
     localStorage.setItem('barraLateralAberta', sidebarOpen ? 'sim' : 'nao')
@@ -549,14 +619,20 @@ export default function App() {
   // e o app fecha, instala e abre de novo sozinho.
   useEffect(() => {
     if (update.phase !== 'installing') return
-    window.notesApi
-      .save(dataRef.current)
+    Promise.all([window.notesApi.save(dataRef.current), filesCtl.flushAll()])
       .then(() => window.notesApi.installUpdate())
       .catch((err) => dispatchUpdate({ type: 'error', message: err.message }))
-  }, [update.phase])
+  }, [update.phase, filesCtl])
 
-  const note = data?.notes.find((n) => n.id === noteId)
-  const visibleNotes = useMemo(() => (data ? filterNotes(data.notes, { folderId, query, sortBy }) : []), [data, folderId, query, sortBy])
+  // Na pasta "Arquivos abertos", o editor mostra o arquivo e não há nota aberta.
+  const inFiles = folderId === OPEN_FILES
+  const visibleFiles = useMemo(() => (inFiles ? filterFiles(openFiles, query) : []), [inFiles, openFiles, query])
+  const openFile = inFiles ? (openFiles.find((f) => f.id === fileId) ?? visibleFiles[0] ?? null) : null
+  const note = inFiles ? null : data?.notes.find((n) => n.id === noteId)
+  const visibleNotes = useMemo(
+    () => (data && !inFiles ? filterNotes(data.notes, { folderId, query, sortBy }) : []),
+    [data, inFiles, folderId, query, sortBy],
+  )
   const grouped = useMemo(() => groupNotes(visibleNotes, Date.now(), sortBy), [visibleNotes, sortBy])
 
   // Como no Mac: uma nota vazia some quando você sai dela.
@@ -605,6 +681,12 @@ export default function App() {
 
   const stepNoteInList = useCallback(
     (delta) => {
+      if (inFiles) {
+        const idx = visibleFiles.findIndex((f) => f.id === openFile?.id)
+        const target = visibleFiles[Math.max(0, Math.min(visibleFiles.length - 1, idx + delta))]
+        if (target) setFileId(target.id)
+        return
+      }
       if (!visibleNotes.length) return
       const idx = visibleNotes.findIndex((n) => n.id === noteId)
       const nextIdx = idx === -1 ? (delta > 0 ? 0 : visibleNotes.length - 1) : Math.max(0, Math.min(visibleNotes.length - 1, idx + delta))
@@ -616,7 +698,7 @@ export default function App() {
         })
       }
     },
-    [visibleNotes, noteId, selectNote],
+    [inFiles, visibleFiles, openFile, visibleNotes, noteId, selectNote],
   )
 
   const applyZoom = useCallback((next) => {
@@ -631,13 +713,13 @@ export default function App() {
 
   const openFind = useCallback(
     (withReplace = false) => {
-      if (!note) return
+      if (!note && !openFile) return
       const ed = editorRef.current
       if (ed && !ed.state.selection.empty) {
         const selText = ed.state.doc.textBetween(ed.state.selection.from, ed.state.selection.to, '\n')
         if (selText && !selText.includes('\n') && selText.length <= 120) setFindQuery(selText)
       }
-      const wantReplace = withReplace && !note.deletedAt
+      const wantReplace = withReplace && (openFile ? openFile.status !== 'somente-leitura' : !note.deletedAt)
       setFindOpen(true)
       setFindShowReplace(wantReplace)
       requestAnimationFrame(() => {
@@ -646,7 +728,7 @@ export default function App() {
         input?.select()
       })
     },
-    [note, findQuery],
+    [note, openFile, findQuery],
   )
 
   const closeFind = useCallback(() => {
@@ -658,13 +740,53 @@ export default function App() {
 
   const newNote = useCallback(() => {
     const now = Date.now()
-    const target = folderId === ALL || folderId === TRASH ? DEFAULT_FOLDER : folderId
+    const target = isVirtualFolder(folderId) ? DEFAULT_FOLDER : folderId
     const n = { id: uid(), folderId: target, pinned: false, createdAt: now, updatedAt: now, html: '', text: '' }
-    if (folderId === TRASH) setFolderId(ALL)
+    if (folderId === TRASH || folderId === OPEN_FILES) setFolderId(ALL)
     setQuery('')
     setData((d) => ({ ...d, notes: [...d.notes.filter((x) => !isBlank(x) || x.id !== noteId), n] }))
     setNoteId(n.id)
   }, [folderId, noteId])
+
+  // "Salvar nas notas": copia o texto do arquivo (como está no editor) para uma nota nova em "Notas" e a abre.
+  // O arquivo continua aberto em "Arquivos abertos".
+  const saveFileToNotes = useCallback(
+    (id) => {
+      const file = filesCtl.get(id)
+      if (!file || !file.text.trim()) return
+      const now = Date.now()
+      const n = { id: uid(), folderId: DEFAULT_FOLDER, pinned: false, createdAt: now, updatedAt: now, html: textToHtml(file.text), text: file.text }
+      setData((d) => ({ ...d, notes: [...d.notes.filter((x) => !isBlank(x) || x.id !== noteId), n] }))
+      setQuery('')
+      setFolderId(ALL)
+      setNoteId(n.id)
+    },
+    [filesCtl, noteId],
+  )
+
+  // Fechar arquivo: grava o que falta e avisa o principal. Se não deu para gravar (conflito, erro,
+  // somente leitura), pergunta antes. Sem arquivos, a pasta virtual some e volta para "Todas as Notas".
+  const closeFile = useCallback(
+    async (id) => {
+      await filesCtl.flush(id)
+      const file = filesCtl.get(id)
+      if (!file) return
+      if (
+        hasPendingEdit(file) &&
+        !confirm(`As alterações em "${file.name}" não foram gravadas no arquivo. Fechar mesmo assim?
+
+Para não perder o texto, use "Salvar nas notas" antes.`)
+      )
+        return
+      const list = filesCtl.files()
+      const idx = list.findIndex((f) => f.id === id)
+      const neighbor = list[idx + 1] || list[idx - 1] || null
+      filesCtl.remove(id)
+      setFileId((cur) => (cur === id || cur == null ? (neighbor?.id ?? null) : cur))
+      if (!neighbor) setFolderId((cur) => (cur === OPEN_FILES ? ALL : cur))
+    },
+    [filesCtl],
+  )
 
   const updateNote = useCallback((id, patch) => {
     setData((d) => ({ ...d, notes: d.notes.map((n) => (n.id === id ? { ...n, ...patch } : n)) }))
@@ -898,6 +1020,16 @@ ${ipcError(err)}`)
       { id: 'zoom-out', label: 'Diminuir zoom do editor', shortcut: 'Ctrl+-', run: () => applyZoom((z) => z - 0.1) },
       { id: 'zoom-reset', label: 'Resetar zoom do editor', shortcut: 'Ctrl+0', run: () => applyZoom(1) },
       ...(note ? [{ id: 'find-note', label: 'Localizar na nota', shortcut: 'Ctrl+F', run: () => openFind(false) }] : []),
+      ...(openFile
+        ? [
+            { id: 'find-file', label: 'Localizar no arquivo', shortcut: 'Ctrl+F', run: () => openFind(false) },
+            ...(openFile.status !== 'somente-leitura'
+              ? [{ id: 'replace-file', label: 'Localizar e substituir no arquivo', shortcut: 'Ctrl+H', run: () => openFind(true) }]
+              : []),
+            { id: 'file-to-notes', label: 'Salvar arquivo nas notas', run: () => saveFileToNotes(openFile.id) },
+            { id: 'close-file', label: 'Fechar arquivo', run: () => closeFile(openFile.id) },
+          ]
+        : []),
       ...(canEditNote
         ? [
             { id: 'replace-note', label: 'Localizar e substituir na nota', shortcut: 'Ctrl+H', run: () => openFind(true) },
@@ -928,7 +1060,7 @@ ${ipcError(err)}`)
           ]
         : []),
       ...(note?.deletedAt ? [{ id: 'restore-note', label: 'Recuperar nota da lixeira', run: () => restore(note.id) }] : []),
-      ...(folderId !== ALL && folderId !== TRASH
+      ...(!isVirtualFolder(folderId)
         ? [{ id: 'rename-folder', label: 'Renomear pasta atual', shortcut: 'F2', run: () => setRenaming(folderId) }]
         : []),
       ...(note
@@ -946,7 +1078,7 @@ ${ipcError(err)}`)
 
     const q = normalize(palette.query.trim())
     return q ? commands.filter((c) => normalize(c.label).includes(q) || normalize(c.shortcut || '').includes(q)) : commands
-  }, [palette, data, note, folderId, currentVersion, newNote, newFolder, focusSidebar, stepHistory, applyZoom, openFind, updateNote, moveNoteTo, duplicate, deleteNote, restore, exportAll, importAll, navigateToNote, exportCurrentNote, printCurrentNote])
+  }, [palette, data, note, openFile, folderId, currentVersion, saveFileToNotes, closeFile, newNote, newFolder, focusSidebar, stepHistory, applyZoom, openFind, updateNote, moveNoteTo, duplicate, deleteNote, restore, exportAll, importAll, navigateToNote, exportCurrentNote, printCurrentNote])
 
   const contextMenuItems = useMemo(() => {
     if (!contextMenu || !data) return null
@@ -957,6 +1089,15 @@ ${ipcError(err)}`)
         active: sortBy === o.id,
         onSelect: () => setSortBy(o.id),
       }))
+    }
+    if (contextMenu.type === 'file') {
+      const file = openFiles.find((f) => f.id === contextMenu.fileId)
+      if (!file) return null
+      return [
+        { id: 'to-notes', label: 'Salvar nas notas', disabled: !file.text.trim(), onSelect: () => saveFileToNotes(file.id) },
+        { type: 'separator' },
+        { id: 'close-file', label: 'Fechar arquivo', onSelect: () => closeFile(file.id) },
+      ]
     }
     const target = data.notes.find((n) => n.id === contextMenu.noteId)
     if (!target) return null
@@ -988,12 +1129,12 @@ ${ipcError(err)}`)
       { type: 'separator' },
       { id: 'delete', label: 'Apagar', danger: true, onSelect: () => deleteNoteById(target.id) },
     ]
-  }, [contextMenu, data, sortBy, restore, deleteNoteById, updateNote, moveNoteTo, duplicate])
+  }, [contextMenu, data, openFiles, sortBy, restore, deleteNoteById, updateNote, moveNoteTo, duplicate, saveFileToNotes, closeFile])
 
   // atalhos globais (app + navegação VS Code)
   useEffect(() => {
     const onKey = (e) => {
-      if (showUpdateModal(update) || news || renaming || contextMenu) return
+      if (showUpdateModal(update) || news || openFailures.length || renaming || contextMenu) return
       // Ctrl+Alt+P: imprimir (Ctrl+P já é "ir para nota"). Vem antes do teste de AltGr porque, em
       // teclados como o ABNT2, o Windows pode marcar Ctrl+Alt como AltGr. Conferir e.key === 'p'
       // garante que não é um AltGr digitando outra letra (no US-Internacional, AltGr+P digita "ö").
@@ -1032,7 +1173,7 @@ ${ipcError(err)}`)
       }
       if (!mod && !e.altKey && !e.shiftKey && e.key === 'F2') {
         const active = document.activeElement
-        if (sidebarOpen && folderId !== ALL && folderId !== TRASH && !active?.closest?.('.ProseMirror, input, textarea')) {
+        if (sidebarOpen && !isVirtualFolder(folderId) && !active?.closest?.('.ProseMirror, input, textarea')) {
           e.preventDefault()
           setRenaming(folderId)
         }
@@ -1048,7 +1189,8 @@ ${ipcError(err)}`)
         searchRef.current?.select()
       } else if (k === 'f' && !e.shiftKey) openFind(false)
       else if (k === 'h' && !e.shiftKey) openFind(true)
-      else if (k === 'l' && e.shiftKey) editorRef.current?.chain().focus().toggleTaskList().run()
+      // O editor de arquivo não tem lista de verificação (o comando nem existe lá).
+      else if (k === 'l' && e.shiftKey) !inFiles && editorRef.current?.chain().focus().toggleTaskList().run()
       else if (!e.shiftKey && (e.key === '\\' || e.code === 'Backslash')) setSidebarOpen((v) => !v)
       else if (!e.shiftKey && e.key === '1') focusSidebar()
       else if (!e.shiftKey && e.key === '2') listRef.current?.focus()
@@ -1063,14 +1205,21 @@ ${ipcError(err)}`)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [update, news, renaming, contextMenu, palette, findOpen, sidebarOpen, folderId, newNote, newFolder, openFind, focusSidebar, stepHistory, stepNoteInList, applyZoom, printCurrentNote])
+  }, [update, news, openFailures, renaming, contextMenu, palette, findOpen, sidebarOpen, folderId, inFiles, newNote, newFolder, openFind, focusSidebar, stepHistory, stepNoteInList, applyZoom, printCurrentNote])
 
   if (!data) return null
 
-  const count = (id) => countNotes(data.notes, id)
+  const count = (id) => (id === OPEN_FILES ? openFiles.length : countNotes(data.notes, id))
   const trashCount = count(TRASH)
   const inTrashFolder = folderId === TRASH
-  const visibleFolderIds = [ALL, ...data.folders.map((f) => f.id), ...(trashCount > 0 || inTrashFolder ? [TRASH] : [])]
+  // Como a lixeira, "Arquivos abertos" só aparece quando tem algum arquivo.
+  const showFilesFolder = openFiles.length > 0 || inFiles
+  const visibleFolderIds = [
+    ALL,
+    ...data.folders.map((f) => f.id),
+    ...(trashCount > 0 || inTrashFolder ? [TRASH] : []),
+    ...(showFilesFolder ? [OPEN_FILES] : []),
+  ]
 
   const onSidebarKeyDown = (e) => {
     if (renaming) return
@@ -1079,7 +1228,7 @@ ${ipcError(err)}`)
       const idx = visibleFolderIds.indexOf(folderId)
       const nextIdx = Math.max(0, Math.min(visibleFolderIds.length - 1, idx + (e.key === 'ArrowDown' ? 1 : -1)))
       setFolderId(visibleFolderIds[nextIdx])
-    } else if (e.key === 'F2' && folderId !== ALL && folderId !== TRASH) {
+    } else if (e.key === 'F2' && !isVirtualFolder(folderId)) {
       e.preventDefault()
       setRenaming(folderId)
     } else if (e.key === 'Enter') {
@@ -1097,7 +1246,8 @@ ${ipcError(err)}`)
       stepNoteInList(-1)
     } else if (e.key === 'Delete') {
       e.preventDefault()
-      deleteNote()
+      // Na pasta de arquivos não há o que apagar: arquivo do disco só se fecha.
+      if (!inFiles) deleteNote()
     } else if (e.key === 'Enter') {
       e.preventDefault()
       editorRef.current?.commands.focus()
@@ -1152,7 +1302,7 @@ ${ipcError(err)}`)
 
   const draggingNote = dragNoteId ? data.notes.find((n) => n.id === dragNoteId) : null
   const canDropOnFolder = (id) => {
-    if (!draggingNote || draggingNote.deletedAt || id === ALL) return false
+    if (!draggingNote || draggingNote.deletedAt || id === ALL || id === OPEN_FILES) return false
     if (id === TRASH) return true
     return draggingNote.folderId !== id
   }
@@ -1164,7 +1314,7 @@ ${ipcError(err)}`)
         key={f.id}
         className={`folder ${folderId === f.id ? 'sel' : ''} ${dropFolderId === f.id ? 'drop-target' : ''}`}
         onClick={() => setFolderId(f.id)}
-        onDoubleClick={() => f.id !== ALL && f.id !== TRASH && setRenaming(f.id)}
+        onDoubleClick={() => !isVirtualFolder(f.id) && setRenaming(f.id)}
         onDragOver={(e) => {
           if (!canDrop) return
           e.preventDefault()
@@ -1223,6 +1373,7 @@ ${ipcError(err)}`)
           {data.folders.map((f) => folderRow(f, f.id !== DEFAULT_FOLDER))}
           {/* Como no Mac, a pasta do lixo só aparece quando tem alguma nota dentro. */}
           {(trashCount > 0 || inTrashFolder) && folderRow({ id: TRASH, name: 'Apagadas Recentemente' }, false, 'trash')}
+          {showFilesFolder && folderRow({ id: OPEN_FILES, name: 'Arquivos abertos' }, false, 'fileText')}
           <button className="new-folder" onClick={newFolder}>
             <Icon name="newFolder" size={17} /> Nova Pasta
           </button>
@@ -1250,7 +1401,7 @@ ${ipcError(err)}`)
             <button
               className={`tool ${contextMenu?.type === 'sort' ? 'on' : ''}`}
               title={`Ordenar por: ${SORT_OPTIONS.find((o) => o.id === sortBy)?.label}`}
-              disabled={inTrashFolder}
+              disabled={inTrashFolder || inFiles}
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 if (contextMenu?.type === 'sort') return setContextMenu(null)
@@ -1272,6 +1423,39 @@ ${ipcError(err)}`)
               <button onClick={clearTrash}>Esvaziar</button>
             </div>
           )}
+          {inFiles &&
+            visibleFiles.map((f) => (
+              <div
+                key={f.id}
+                data-flip={f.id}
+                className={`note-item file-item ${f.id === openFile?.id ? 'sel' : ''} ${
+                  contextMenu?.type === 'file' && contextMenu.fileId === f.id ? 'context-target' : ''
+                }`}
+                title={f.path}
+                onClick={() => setFileId(f.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  setContextMenu({ type: 'file', fileId: f.id, x: e.clientX, y: e.clientY })
+                }}
+              >
+                <span className="file-item-icon">
+                  <Icon name="fileText" size={15} />
+                </span>
+                <div className="note-title">{f.name}</div>
+                <div className="note-sub">
+                  {f.status === 'ok' ? (
+                    <span className="note-time">{extOf(f.name) || 'Texto'}</span>
+                  ) : (
+                    <span className="note-time file-warn">
+                      {f.status === 'conflito' ? 'Alterado fora' : f.status === 'somente-leitura' ? 'Somente leitura' : 'Não salvo'}
+                    </span>
+                  )}
+                  <span className="note-preview">{folderOf(f.path)}</span>
+                </div>
+              </div>
+            ))}
+          {inFiles && !visibleFiles.length && <div className="empty">{query ? 'Nenhum resultado' : 'Nenhum arquivo aberto'}</div>}
           {grouped.map(([group, notes]) => (
             <div key={group || 'lixo'}>
               {group && (
@@ -1321,12 +1505,35 @@ ${ipcError(err)}`)
               ))}
             </div>
           ))}
-          {!visibleNotes.length && <div className="empty">{query ? 'Nenhum resultado' : 'Nenhuma nota'}</div>}
+          {!inFiles && !visibleNotes.length && <div className="empty">{query ? 'Nenhum resultado' : 'Nenhuma nota'}</div>}
         </div>
       </section>
 
       <main className="editor-pane">
-        {note ? (
+        {inFiles ? (
+          openFile ? (
+            <FileEditor
+              key={`${openFile.id}-${openFile.revision}`}
+              file={openFile}
+              editorRef={editorRef}
+              onChange={filesCtl.edit}
+              onSaveToNotes={() => saveFileToNotes(openFile.id)}
+              onClose={() => closeFile(openFile.id)}
+              onReload={() => filesCtl.reload(openFile.id)}
+              onKeepMine={() => filesCtl.keepMine(openFile.id)}
+              onRetry={() => filesCtl.retry(openFile.id)}
+              onChordChange={setChord}
+              findBar={findBar}
+              end={barEnd}
+              closeIcon={<Icon name="close" />}
+            />
+          ) : (
+            <>
+              <header className="editor-bar drag">{barEnd}</header>
+              <div className="no-note">Nenhum arquivo aberto</div>
+            </>
+          )
+        ) : note ? (
           <NoteEditor
             key={`${note.id}-${imports}`}
             note={note}
@@ -1355,7 +1562,7 @@ ${ipcError(err)}`)
           x={contextMenu.x}
           y={contextMenu.y}
           items={contextMenuItems}
-          ariaLabel={contextMenu.type === 'sort' ? 'Ordenar notas' : 'Ações da nota'}
+          ariaLabel={contextMenu.type === 'sort' ? 'Ordenar notas' : contextMenu.type === 'file' ? 'Ações do arquivo' : 'Ações da nota'}
           onClose={() => setContextMenu(null)}
         />
       )}
@@ -1381,6 +1588,9 @@ ${ipcError(err)}`)
       )}
       {/* Se as duas janelas quiserem abrir juntas, a de atualização vem primeiro. */}
       {news && !showUpdateModal(update) && <NewsModal {...news} onClose={() => setNews(null)} />}
+      {openFailures.length > 0 && !showUpdateModal(update) && !news && (
+        <OpenFailuresModal failures={openFailures} onClose={() => setOpenFailures([])} />
+      )}
     </div>
   )
 }

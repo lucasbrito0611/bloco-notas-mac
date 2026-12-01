@@ -19,6 +19,9 @@
   --popover-bg: #ffffff;
   --search-bg: rgba(0, 0, 0, 0.06);
   --menu-shadow: 0 12px 32px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.08);
+  /* arquivos abertos do disco: aviso de erro e estado "Salvo"/"Salvando…" */
+  --danger-soft: rgba(229, 72, 77, 0.12);
+  --file-saved: #2f9e44;
   color-scheme: light;
 
   /* movimento: curva que desacelera no fim, como no macOS (os mesmos valores estão em src/motion.js) */
@@ -48,6 +51,8 @@
     --popover-bg: #2c2c2e;
     --search-bg: rgba(255, 255, 255, 0.08);
     --menu-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.28);
+    --danger-soft: rgba(255, 97, 102, 0.16);
+    --file-saved: #5ccf74;
     color-scheme: dark;
   }
 }
@@ -826,3 +831,61 @@ input { font: inherit; color: inherit; }
   margin: 4px 6px;
   background: var(--line);
 }
+
+/* ---------- arquivos abertos do disco (.txt e .md) ---------- */
+
+/* lista: ícone de arquivo no espaço à esquerda que as notas já deixam livre */
+.file-item-icon { position: absolute; left: 6px; top: 11px; color: var(--text-3); display: flex; }
+.note-item.sel .file-item-icon { color: var(--accent); }
+.note-time.file-warn { color: var(--danger); }
+
+/* barra de cima: fechar, "Salvar nas notas", nome + estado e o caminho (completo no title) */
+.bar-btn {
+  height: 26px;
+  padding: 0 10px;
+  margin-left: 2px;
+  border-radius: 6px;
+  background: var(--hover);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color var(--motion-fast) ease-out, color var(--motion-fast) ease-out;
+}
+.bar-btn:hover:not(:disabled) { background: var(--accent); color: var(--accent-text); }
+.bar-btn:disabled { opacity: 0.4; }
+.file-title { flex: 0 1 auto; min-width: 60px; max-width: 340px; line-height: 1.25; overflow: hidden; }
+.file-name { display: flex; align-items: baseline; gap: 8px; font-weight: 600; font-size: 13px; white-space: nowrap; }
+.file-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* com pouco espaço, o estado encolhe antes do nome (o aviso abaixo da barra já explica) */
+.file-name > span:first-child { flex: 0 1 auto; min-width: 48px; }
+.file-status { flex: 0 100 auto; font-size: 11px; font-weight: 500; color: var(--text-3); }
+.file-status.saved { color: var(--file-saved); }
+.file-status.warn { color: var(--danger); }
+.file-path { font-size: 11px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* avisos (alterado por outro programa, somente leitura, erro): não bloqueiam a edição */
+.file-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 22px 8px;
+  padding: 10px 12px 10px 16px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  font-size: 13px;
+  line-height: 1.4;
+  animation: pop-in var(--motion) var(--ease);
+}
+.file-banner.error { background: var(--danger-soft); }
+.file-banner-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.file-banner .btn { flex: 0 0 auto; padding: 0 14px; }
+.file-banner .btn:disabled { opacity: 0.4; }
+.modal p.open-fail { margin-top: 6px; }
+
+/* editor de texto simples: sem título na primeira linha, linhas coladas e tab de 4 espaços */
+.file-editor .ProseMirror { padding-top: 14px; tab-size: 4; }
+.file-editor .ProseMirror > * + * { margin-top: 0; }
+.file-editor .ProseMirror > p:first-child { font-size: inherit; font-weight: inherit; letter-spacing: normal; margin-bottom: 0; }
+.file-editor.read-only .ProseMirror { color: var(--text-2); }
