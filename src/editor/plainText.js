@@ -9,6 +9,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { VSCodeBlocks } from './blocks.js'
 import { MultiCursor, multiCursorPluginKey } from './multiCursor.js'
 import { NoteSearch } from './search.js'
+import { CustomShortcuts } from './shortcuts.js'
 
 // ---------- conversão texto ↔ documento (funções puras) ----------
 
@@ -139,9 +140,13 @@ const STARTER_KIT_OFF = {
   trailingNode: false,
 }
 
-/** Extensões do editor de arquivo. Separadas de buildExtensions (notas) de propósito. */
-export function buildPlainTextExtensions({ onChordChange } = {}) {
-  return [
+/**
+ * Extensões do editor de arquivo. Separadas de buildExtensions (notas) de propósito.
+ * getBindings (opcional) é o mesmo das notas: as ações de linha valem aqui; as de formatação não
+ * têm comando neste editor e a tecla segue o caminho normal.
+ */
+export function buildPlainTextExtensions({ onChordChange, getBindings } = {}) {
+  const extensions = [
     StarterKit.configure(STARTER_KIT_OFF),
     MultiCursor.configure({ onChordChange }),
     VSCodeBlocks.configure({
@@ -150,4 +155,6 @@ export function buildPlainTextExtensions({ onChordChange } = {}) {
     NoteSearch,
     PlainTextClipboard,
   ]
+  if (getBindings) extensions.push(CustomShortcuts.configure({ getBindings }))
+  return extensions
 }
