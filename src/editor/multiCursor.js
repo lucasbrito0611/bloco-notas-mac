@@ -624,7 +624,22 @@ export const MultiCursor = Extension.create({
           },
 
           handleKeyDown(view, event) {
-            if (event.getModifierState?.('AltGraph')) return false
+            // Teclado com AltGr (ABNT2): no Windows, Ctrl+Alt é o mesmo que AltGr, e o event.key vira o
+            // caractere do AltGr (Ctrl+Alt+L pode chegar como "ł"). Só os atalhos fixos com Ctrl+Alt são
+            // reconhecidos aqui, pela posição física da tecla (event.code); qualquer outra tecla com AltGr
+            // segue o caminho normal e o caractere é digitado.
+            if (event.getModifierState?.('AltGraph')) {
+              if (!event.ctrlKey || !event.altKey || event.shiftKey) return false
+              const altGrCmd = {
+                KeyL: () => selectAllOccurrencesCmd(view),
+                KeyU: () => undoLastCursorCmd(view),
+                ArrowUp: () => addCursorVerticalCmd(view, -1),
+                ArrowDown: () => addCursorVerticalCmd(view, 1),
+              }[event.code]
+              if (!altGrCmd) return false
+              event.preventDefault()
+              return altGrCmd()
+            }
             const pluginState = multiCursorPluginKey.getState(view.state) || EMPTY_STATE
             const key = event.key.toLowerCase()
             const mod = event.ctrlKey || event.metaKey

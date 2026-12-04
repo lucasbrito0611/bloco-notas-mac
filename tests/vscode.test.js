@@ -226,6 +226,51 @@ describe('múltiplos cursores e ocorrências', () => {
     expect(multiCursorPluginKey.getState(editor.state).ranges).toHaveLength(0)
   })
 
+  describe('teclado com AltGr (ABNT2): Ctrl+Alt chega como AltGraph e event.key vira outro caractere', () => {
+    // O jsdom não liga o AltGraph pelo construtor do evento: o getModifierState é trocado na mão.
+    const pressAltGr = (key, code, mods = {}) => {
+      const ev = new KeyboardEvent('keydown', { key, code, ctrlKey: true, altKey: true, bubbles: true, cancelable: true, ...mods })
+      Object.defineProperty(ev, 'getModifierState', { value: (m) => m === 'AltGraph' })
+      return editor.view.someProp('handleKeyDown', (fn) => fn(editor.view, ev))
+    }
+    const ranges = () => multiCursorPluginKey.getState(editor.state)?.ranges || []
+
+    it('Ctrl+Alt+L seleciona todas as ocorrências e Ctrl+Alt+U desfaz o último cursor (pelo event.code)', () => {
+      create('<p>item 1</p><p>item 2</p><p>item 3</p>')
+      editor.commands.setTextSelection(2)
+      expect(pressAltGr('ł', 'KeyL')).toBe(true)
+      expect(ranges()).toHaveLength(3)
+      expect(pressAltGr('↓', 'KeyU')).toBe(true)
+      expect(ranges()).toHaveLength(0)
+    })
+
+    it('Ctrl+Alt+↓ e Ctrl+Alt+↑ adicionam cursores', () => {
+      create('<p>abc</p><p>def</p><p>ghi</p>')
+      editor.commands.setTextSelection(6) // "def"
+      expect(pressAltGr('ArrowDown', 'ArrowDown')).toBe(true)
+      expect(pressAltGr('ArrowUp', 'ArrowUp')).toBe(true)
+      expect(ranges()).toHaveLength(3)
+    })
+
+    it('outros caracteres do AltGr continuam sendo digitados (a tecla não é tratada)', () => {
+      create('<p>abc</p>')
+      editor.commands.setTextSelection(2)
+      expect(pressAltGr('²', 'Digit2')).toBeFalsy()
+      expect(pressAltGr('/', 'KeyQ')).toBeFalsy()
+      expect(pressAltGr('€', 'KeyE')).toBeFalsy()
+      expect(ranges()).toHaveLength(0)
+    })
+
+    it('AltGr sozinho não desfaz o acorde Ctrl+K', () => {
+      create('<p>a x b x c x</p>')
+      editor.commands.setTextSelection({ from: 3, to: 4 })
+      editor.commands.selectNextOccurrence()
+      pressKey('k', { ctrlKey: true })
+      pressAltGr('AltGraph', 'AltRight')
+      expect(multiCursorPluginKey.getState(editor.state).chord).toBe('ctrl-k')
+    })
+  })
+
   it('Ctrl+Alt+↓ adiciona cursores verticais e Backspace/Delete/Setas funcionam juntos', () => {
     create('<p>abc</p><p>def</p><p>ghi</p>')
     editor.commands.setTextSelection(2) // após "a"
