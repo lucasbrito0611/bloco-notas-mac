@@ -200,8 +200,9 @@ input { font: inherit; color: inherit; }
   font-size: 12.5px;
 }
 .backup-actions button:hover { background: var(--hover); color: var(--text); }
-/* engrenagem das Configurações, só o ícone, no fim da linha de Exportar/Importar */
-.backup-actions .settings-button { flex: 0 0 32px; justify-content: center; padding: 0; }
+/* Configurações: linha inteira, embaixo de Exportar/Importar */
+.backup-actions { flex-wrap: wrap; }
+.backup-actions .settings-button { flex: 1 0 100%; }
 
 .about {
   margin: -6px 0 10px;

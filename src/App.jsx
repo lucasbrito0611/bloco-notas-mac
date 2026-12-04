@@ -1477,13 +1477,9 @@ ${ipcError(err)}`)
             <button title="Trazer as notas de um arquivo .notas" onClick={importAll}>
               <Icon name="import" size={16} /> Importar
             </button>
-            <button
-              className="settings-button"
-              title={withShortcut('Configurações: atalhos e aparência', bindings['open-settings'])}
-              aria-label="Configurações"
-              onClick={() => setSettingsTab('atalhos')}
-            >
-              <Icon name="settings" size={16} />
+            {/* Configurações: atalhos e aparência. Como a barra começa escondida, a dica lembra o Ctrl+,. */}
+            <button className="settings-button" title={withShortcut('Atalhos e aparência', bindings['open-settings'])} onClick={() => setSettingsTab('atalhos')}>
+              <Icon name="settings" size={16} /> Configurações
             </button>
           </div>
           <button className="about" title="O que mudou em cada versão" onClick={() => setNews({ title: 'Novidades', entries: allNews(currentVersion) })}>
