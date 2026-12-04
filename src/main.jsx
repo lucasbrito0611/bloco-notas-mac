@@ -4,6 +4,7 @@ import App from './App.jsx'
 // Inter: fonte livre parecida com a SF Pro do Mac. Vai junto no app, então funciona sem internet.
 import '@fontsource-variable/inter/opsz.css'
 import './styles.css'
+import { applyAppearance, loadSettings } from './configuracoes.js'
 
 // Fora do Electron (ex.: abrindo o Vite no navegador), salva no localStorage
 // e guarda os anexos dentro da própria nota, como data URL.
@@ -27,6 +28,8 @@ if (!window.notesApi) {
     openAttachment: async (url) => window.open(url),
     cleanupAttachments: async () => 0,
     version: async () => 'web',
+    // O tema do navegador não é controlado por aqui: nada a fazer fora do Electron.
+    setTheme: async () => {},
     getUpdate: async () => null,
     downloadUpdate: async () => {},
     installUpdate: async () => {},
@@ -42,5 +45,8 @@ if (!window.notesApi) {
     confirmClose: async () => {},
   }
 }
+
+// Aplica a aparência escolhida antes do primeiro desenho, para a tela não piscar com a aparência padrão.
+applyAppearance(loadSettings(localStorage).appearance)
 
 createRoot(document.getElementById('root')).render(<App />)
