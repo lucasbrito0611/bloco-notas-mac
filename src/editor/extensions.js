@@ -11,10 +11,13 @@ import { VSCodeBlocks } from './blocks.js'
 import { MultiCursor, multiCursorPluginKey } from './multiCursor.js'
 import { NoteSearch } from './search.js'
 import { linkOptions, LinkOpenOnCtrlClick } from './link.js'
+import { CustomShortcuts } from './shortcuts.js'
 
 // Lista de extensões do editor, compartilhada entre o app e os testes.
 // onFiles(editor, files, pos) é chamado quando o usuário cola ou arrasta arquivos.
-export function buildExtensions({ onFiles, onChordChange, onCopyLine } = {}) {
+// getBindings() devolve os atalhos em vigor (src/atalhos.js) e é lido a cada tecla. Sem ele, os
+// atalhos são os de sempre, direto do TipTap e das extensões do projeto.
+export function buildExtensions({ onFiles, onChordChange, onCopyLine, getBindings } = {}) {
   const extensions = [
     StarterKit.configure({ link: linkOptions }),
     TaskList,
@@ -32,6 +35,7 @@ export function buildExtensions({ onFiles, onChordChange, onCopyLine } = {}) {
     NoteSearch,
     LinkOpenOnCtrlClick,
   ]
+  if (getBindings) extensions.push(CustomShortcuts.configure({ getBindings }))
   if (onFiles) {
     extensions.push(
       FileHandler.configure({
