@@ -36,6 +36,9 @@ export const ACCENT_OPTIONS = Object.freeze(
   ].map(Object.freeze),
 )
 
+// "personalizada" = a cor que a pessoa digitou (hexadecimal ou RGB), guardada em appearance.accentColor.
+export const CUSTOM_ACCENT = 'personalizada'
+
 const THEMES = ['auto', 'claro', 'escuro']
 // line-height de cada espaçamento; "normal" é o de hoje
 const LINE_HEIGHTS = { compacto: 1.3, normal: 1.45, amplo: 1.7 }
@@ -46,6 +49,7 @@ const FILE_FONTS = ['igual', 'monoespacada']
 const DEFAULT_APPEARANCE = Object.freeze({
   theme: 'auto',
   accent: 'amarelo',
+  accentColor: '#0a6cdc', // só vale com accent === 'personalizada'; é o ponto de partida da cor própria
   fontFamily: 'inter',
   fontSize: 14,
   lineSpacing: 'normal',
@@ -62,6 +66,60 @@ export const DEFAULT_SETTINGS = Object.freeze({
   shortcuts: Object.freeze({}),
 })
 
+// ---------- cor própria ----------
+
+const hex2 = (n) => n.toString(16).padStart(2, '0')
+const toHex = (r, g, b) => `#${hex2(r)}${hex2(g)}${hex2(b)}`
+
+/**
+ * Lê uma cor digitada e devolve "#rrggbb" (minúsculas), ou null se não for uma cor válida.
+ * Aceita hexadecimal ("#1e90ff", "1E90FF", "#19f") e RGB ("rgb(30, 144, 255)", "30, 144, 255", "30 144 255").
+ * Cada canal do RGB vai de 0 a 255. Transparência (rgba, #rrggbbaa) não é aceita: o destaque é sempre opaco.
+ */
+export function parseColor(text) {
+  if (typeof text !== 'string') return null
+  const t = text.trim().toLowerCase()
+  const hex = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/.exec(t)
+  if (hex) {
+    const h = hex[1].length === 3 ? [...hex[1]].map((c) => c + c).join('') : hex[1]
+    return `#${h}`
+  }
+  const rgb = /^(?:rgb\s*\(\s*([^)]*?)\s*\)|([\d\s,.]+))$/.exec(t)
+  if (!rgb) return null
+  const partes = (rgb[1] ?? rgb[2]).trim().split(/\s*,\s*|\s+/)
+  if (partes.length !== 3 || !partes.every((p) => /^\d{1,3}$/.test(p))) return null
+  const [r, g, b] = partes.map(Number)
+  return r > 255 || g > 255 || b > 255 ? null : toHex(r, g, b)
+}
+
+const canal = (v) => {
+  const c = v / 255
+  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+}
+
+/** Luminância relativa (WCAG) de "#rrggbb". */
+function luminance(hex) {
+  const n = parseInt(hex.slice(1), 16)
+  return 0.2126 * canal((n >> 16) & 255) + 0.7152 * canal((n >> 8) & 255) + 0.0722 * canal(n & 255)
+}
+
+/**
+ * As três variáveis de destaque para uma cor própria ("#rrggbb"): --accent, --accent-soft (a cor com 25% de
+ * opacidade, para fundos) e --accent-text (preto ou branco, o que contrastar mais com a cor).
+ * A mesma cor vale nos temas claro e escuro: a pessoa escolheu aquela cor.
+ */
+export function accentVars(hex) {
+  const n = parseInt(hex.slice(1), 16)
+  const l = luminance(hex)
+  const comBranco = 1.05 / (l + 0.05)
+  const comPreto = (l + 0.05) / 0.05
+  return {
+    '--accent': hex,
+    '--accent-soft': `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, 0.25)`,
+    '--accent-text': comBranco > comPreto ? '#ffffff' : '#000000',
+  }
+}
+
 // ---------- normalizar ----------
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -76,7 +134,8 @@ export function normalizeAppearance(raw, fallback = DEFAULT_APPEARANCE) {
     : fallback.fontSize
   return {
     theme: oneOf('theme', THEMES),
-    accent: oneOf('accent', ACCENT_OPTIONS.map((a) => a.id)),
+    accent: oneOf('accent', [...ACCENT_OPTIONS.map((a) => a.id), CUSTOM_ACCENT]),
+    accentColor: parseColor(r.accentColor) ?? fallback.accentColor,
     fontFamily: oneOf('fontFamily', FONT_OPTIONS.map((f) => f.id)),
     fontSize: size,
     lineSpacing: oneOf('lineSpacing', Object.keys(LINE_HEIGHTS)),
@@ -147,6 +206,9 @@ export function applyAppearance(appearance, root = document.documentElement) {
     const d = root.dataset
     d.theme = a.theme
     d.accent = a.accent
+    // Cor própria: variáveis direto no <html> (valem mais que as do CSS, nos dois temas). Outra cor: volta ao CSS.
+    for (const nome of ['--accent', '--accent-soft', '--accent-text']) s.removeProperty(nome)
+    if (a.accent === CUSTOM_ACCENT) for (const [nome, valor] of Object.entries(accentVars(a.accentColor))) s.setProperty(nome, valor)
     d.firstLine = a.firstLineAsTitle ? 'title' : 'plain'
     d.preview = a.showPreview ? 'on' : 'off'
     d.noteDate = a.showNoteDate ? 'on' : 'off'

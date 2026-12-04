@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { formatKey, resolveBindings } from '../atalhos.js'
-import { ACCENT_OPTIONS, FONT_OPTIONS, FONT_SIZE_RANGE } from '../configuracoes.js'
+import { ACCENT_OPTIONS, CUSTOM_ACCENT, FONT_OPTIONS, FONT_SIZE_RANGE, parseColor } from '../configuracoes.js'
 import { fixedSections, heldModifiers, recordShortcut, restoreConflict, shortcutSections } from '../atalhosApp.js'
 import { longDate } from '../notes.js'
 
@@ -389,6 +389,49 @@ const FILE_FONTS = [
   { id: 'monoespacada', label: 'Monoespaçada' },
 ]
 
+// Campo da cor própria: seletor de cores do Windows + texto em hexadecimal ou RGB.
+// O texto só vale quando é uma cor completa e válida; ao digitar, a tela não pula por cores no meio do caminho.
+function CustomColorField({ color, onChange }) {
+  const [draft, setDraft] = useState(null) // null = não está digitando: mostra a cor em vigor
+  const invalid = draft !== null && draft.trim() !== '' && !parseColor(draft)
+  const commit = () => {
+    const c = parseColor(draft ?? '')
+    if (c) onChange(c)
+    setDraft(null)
+  }
+  return (
+    <Field label="Cor própria" hint="Digite um hexadecimal (#1E90FF) ou um RGB (30, 144, 255). A mesma cor vale nos temas claro e escuro.">
+      <div className="color-field">
+      <div className="color-input">
+        <input type="color" aria-label="Escolher a cor" value={color} onChange={(e) => (setDraft(null), onChange(e.target.value))} />
+        <input
+          type="text"
+          aria-label="Cor em hexadecimal ou RGB"
+          aria-invalid={invalid}
+          className={invalid ? 'invalid' : ''}
+          spellCheck={false}
+          placeholder="#1E90FF ou 30, 144, 255"
+          value={draft ?? color.toUpperCase()}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              commit()
+            }
+          }}
+        />
+      </div>
+      {invalid && (
+        <span className="color-error" role="alert">
+          Cor inválida. Use #RRGGBB ou três números de 0 a 255.
+        </span>
+      )}
+      </div>
+    </Field>
+  )
+}
+
 function AppearanceTab({ api }) {
   const a = api.settings.appearance
   const set = (patch) => api.updateAppearance(patch)
@@ -417,8 +460,18 @@ function AppearanceTab({ api }) {
                 onClick={() => set({ accent: o.id })}
               />
             ))}
+            <button
+              role="radio"
+              aria-checked={a.accent === CUSTOM_ACCENT}
+              aria-label="Cor própria"
+              title="Cor própria"
+              className={`swatch custom ${a.accent === CUSTOM_ACCENT ? 'on' : ''}`}
+              style={a.accent === CUSTOM_ACCENT ? { '--swatch': a.accentColor } : undefined}
+              onClick={() => set({ accent: CUSTOM_ACCENT })}
+            />
           </div>
         </Field>
+        {a.accent === CUSTOM_ACCENT && <CustomColorField color={a.accentColor} onChange={(accentColor) => set({ accentColor })} />}
       </div>
 
       <div className="settings-section">

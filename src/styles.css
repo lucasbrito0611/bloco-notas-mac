@@ -1049,6 +1049,14 @@ button.sc-chip:hover { border-color: var(--line); background: var(--editor-bg); 
 .swatches { display: flex; gap: 12px; padding-right: 4px; }
 .swatch { position: relative; width: 24px; height: 24px; border-radius: 50%; background: var(--swatch); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15); }
 .swatch.on::after { content: ''; position: absolute; inset: -4px; border: 2px solid var(--swatch); border-radius: 50%; }
+/* "Cor própria": roda de cores enquanto não escolhida; escolhida, vira a cor dela (--swatch) com o anel */
+.swatch.custom:not(.on) { background: conic-gradient(#e5484d, #e3a700, #34c759, #4da3ff, #b18cff, #e5484d); }
+.color-field { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; }
+.color-input { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.color-input input[type='color'] { width: 34px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; cursor: pointer; }
+.color-input input[type='text'] { width: 170px; height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--search-bg); user-select: text; }
+.color-input input[type='text'].invalid { border-color: var(--danger); }
+.color-error { margin-top: 4px; font-size: 12px; color: var(--danger-ink, var(--danger)); }
 .font-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .font-grid button { height: 34px; padding: 0 6px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; font-size: 13.5px; white-space: nowrap; text-overflow: ellipsis; }
 .font-grid button:hover { background: var(--hover); }

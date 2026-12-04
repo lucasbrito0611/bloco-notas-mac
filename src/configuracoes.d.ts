@@ -17,7 +17,8 @@ export type FileFont = 'igual' | 'monoespacada' // fonte do editor dos arquivos 
 
 export interface Appearance {
   theme: ThemeMode // padrão 'auto'
-  accent: AccentId // padrão 'amarelo' (o visual de hoje)
+  accent: AccentId | 'personalizada' // padrão 'amarelo' (o visual de hoje); 'personalizada' usa accentColor
+  accentColor: string // '#rrggbb' (minúsculas); só vale com accent === 'personalizada'; padrão '#0a6cdc'
   fontFamily: string // id de FONT_OPTIONS; padrão 'inter' (o visual de hoje)
   fontSize: number // px do texto do corpo, inteiro de 12 a 24; padrão 14 (o visual de hoje)
   lineSpacing: LineSpacing // padrão 'normal' (line-height 1.45, como hoje)
@@ -54,7 +55,13 @@ export declare const SETTINGS_STORAGE_KEY: 'configuracoes'
 export declare const DEFAULT_SETTINGS: Settings
 export declare const FONT_OPTIONS: FontOption[]
 export declare const ACCENT_OPTIONS: AccentOption[]
+export declare const CUSTOM_ACCENT: 'personalizada'
 export declare const FONT_SIZE_RANGE: { min: 12; max: 24 }
+
+/** Lê uma cor digitada (hexadecimal '#1e90ff'/'19f' ou RGB 'rgb(30, 144, 255)'/'30 144 255') e devolve '#rrggbb', ou null se inválida. */
+export declare function parseColor(text: unknown): string | null
+/** Variáveis CSS de uma cor própria: --accent, --accent-soft (25% de opacidade) e --accent-text (preto ou branco, o de maior contraste). */
+export declare function accentVars(hex: string): { '--accent': string; '--accent-soft': string; '--accent-text': string }
 
 /** Aceita qualquer coisa (JSON velho, danificado, campo faltando) e devolve Settings válidas: completa com o padrão e limita faixas. Nunca lança. */
 export declare function normalizeSettings(raw: unknown): Settings

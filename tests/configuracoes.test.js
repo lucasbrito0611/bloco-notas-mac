@@ -10,10 +10,12 @@ import {
   FONT_OPTIONS,
   FONT_SIZE_RANGE,
   SETTINGS_STORAGE_KEY,
+  accentVars,
   applyAppearance,
   loadSettings,
   normalizeAppearance,
   normalizeSettings,
+  parseColor,
   saveSettings,
 } from '../src/configuracoes.js'
 import { useSettings } from '../src/useConfiguracoes.js'
@@ -43,6 +45,7 @@ describe('DEFAULT_SETTINGS (o visual de hoje)', () => {
     expect(DEFAULT_SETTINGS.appearance).toEqual({
       theme: 'auto',
       accent: 'amarelo',
+      accentColor: '#0a6cdc',
       fontFamily: 'inter',
       fontSize: 14,
       lineSpacing: 'normal',
@@ -510,5 +513,82 @@ describe('useSettings', () => {
     expect(getApi().settings.appearance).toEqual(DEFAULT_SETTINGS.appearance)
     expect(getApi().settings.shortcuts).toEqual({ a: 'Ctrl+1' })
     expect(document.documentElement.dataset.accent).toBe('amarelo')
+  })
+})
+
+
+describe('cor de destaque própria (hexadecimal ou RGB)', () => {
+  it('lê hexadecimal com ou sem #, em 3 ou 6 dígitos, maiúsculo ou minúsculo', () => {
+    expect(parseColor('#1E90FF')).toBe('#1e90ff')
+    expect(parseColor('1e90ff')).toBe('#1e90ff')
+    expect(parseColor('  #19F  ')).toBe('#1199ff')
+    expect(parseColor('fff')).toBe('#ffffff')
+  })
+
+  it('lê RGB nos formatos comuns', () => {
+    expect(parseColor('rgb(30, 144, 255)')).toBe('#1e90ff')
+    expect(parseColor('RGB(30,144,255)')).toBe('#1e90ff')
+    expect(parseColor('rgb( 30 144 255 )')).toBe('#1e90ff')
+    expect(parseColor('30, 144, 255')).toBe('#1e90ff')
+    expect(parseColor('30 144 255')).toBe('#1e90ff')
+    expect(parseColor('0,0,0')).toBe('#000000')
+    expect(parseColor('255, 255, 255')).toBe('#ffffff')
+  })
+
+  it('recusa o que não é uma cor', () => {
+    for (const ruim of ['', '   ', '#12', '#12345', '#1234567', '#gggggg', 'azul', 'rgb(1,2)', 'rgb(1,2,3,4)', 'rgb(256,0,0)', '300, 0, 0', 'rgb(-1,0,0)', 'rgb(1.5,2,3)', 'rgba(1,2,3,0.5)', '#11223344', null, undefined, 12, {}]) {
+      expect(parseColor(ruim), String(ruim)).toBeNull()
+    }
+  })
+
+  it('accentVars: a cor, 25% de opacidade para fundos e texto preto ou branco pelo maior contraste', () => {
+    expect(accentVars('#1e90ff')).toEqual({ '--accent': '#1e90ff', '--accent-soft': 'rgba(30, 144, 255, 0.25)', '--accent-text': '#000000' })
+    expect(accentVars('#ffffff')['--accent-text']).toBe('#000000')
+    expect(accentVars('#000000')['--accent-text']).toBe('#ffffff')
+    expect(accentVars('#7c4dcc')['--accent-text']).toBe('#ffffff')
+    expect(accentVars('#ffcc00')['--accent-text']).toBe('#000000')
+  })
+
+  it('accentVars: o texto escolhido sempre tem contraste de pelo menos 4,5:1 com a cor (cores de teste espalhadas)', () => {
+    const lum = (hex) => {
+      const n = parseInt(hex.slice(1), 16)
+      const c = (v) => ((v / 255) <= 0.03928 ? v / 255 / 12.92 : (((v / 255) + 0.055) / 1.055) ** 2.4)
+      return 0.2126 * c((n >> 16) & 255) + 0.7152 * c((n >> 8) & 255) + 0.0722 * c(n & 255)
+    }
+    const razao = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)
+    for (let r = 0; r < 256; r += 51) for (let g = 0; g < 256; g += 51) for (let b = 0; b < 256; b += 51) {
+      const hex = `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`
+      const v = accentVars(hex)
+      expect(razao(hex, v['--accent-text']), hex).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('normalizeSettings aceita "personalizada" e guarda a cor em #rrggbb; cor ruim volta à anterior', () => {
+    const a = normalizeSettings({ appearance: { accent: 'personalizada', accentColor: 'rgb(30, 144, 255)' } }).appearance
+    expect(a).toMatchObject({ accent: 'personalizada', accentColor: '#1e90ff' })
+    const b = normalizeAppearance({ accentColor: 'não é cor' }, { ...DEFAULT_SETTINGS.appearance, accentColor: '#112233' })
+    expect(b.accentColor).toBe('#112233')
+    // configurações antigas (sem accentColor) continuam abrindo
+    expect(normalizeSettings({ appearance: { accent: 'verde' } }).appearance.accentColor).toBe(DEFAULT_SETTINGS.appearance.accentColor)
+  })
+
+  it('applyAppearance põe as variáveis direto no <html> e as tira ao voltar para uma cor da lista', () => {
+    const root = document.createElement('html')
+    applyAppearance({ ...DEFAULT_SETTINGS.appearance, accent: 'personalizada', accentColor: '#1e90ff' }, root)
+    expect(root.dataset.accent).toBe('personalizada')
+    expect(root.style.getPropertyValue('--accent')).toBe('#1e90ff')
+    expect(root.style.getPropertyValue('--accent-soft')).toBe('rgba(30, 144, 255, 0.25)')
+    expect(root.style.getPropertyValue('--accent-text')).toBe('#000000')
+    applyAppearance({ ...DEFAULT_SETTINGS.appearance, accent: 'personalizada', accentColor: '#7c4dcc' }, root)
+    expect(root.style.getPropertyValue('--accent')).toBe('#7c4dcc')
+    applyAppearance({ ...DEFAULT_SETTINGS.appearance, accent: 'verde', accentColor: '#7c4dcc' }, root)
+    expect(root.dataset.accent).toBe('verde')
+    for (const nome of ['--accent', '--accent-soft', '--accent-text']) expect(root.style.getPropertyValue(nome), nome).toBe('')
+  })
+
+  it('com uma cor da lista, a cor própria guardada não aparece no <html>', () => {
+    const root = document.createElement('html')
+    applyAppearance({ ...DEFAULT_SETTINGS.appearance, accent: 'azul', accentColor: '#ff0000' }, root)
+    expect(root.style.getPropertyValue('--accent')).toBe('')
   })
 })

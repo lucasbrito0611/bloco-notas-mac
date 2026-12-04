@@ -8,7 +8,7 @@ export const CHANGELOG = [
       'Nova janela de Configurações. Abra com Ctrl+, (Ctrl e vírgula), pela paleta de comandos (Ctrl+Shift+P) ou pelo botão Configurações no pé da barra de pastas.',
       'Veja todos os atalhos de teclado num lugar só e troque os que quiser: clique no atalho e aperte as teclas novas. Se a combinação já for usada por outra coisa, o Notas avisa e pergunta se você quer trocar.',
       'Os cabeçalhos agora têm atalho à vista: o menu Aa mostra Ctrl+Alt+1 (Título), Ctrl+Alt+2 (Cabeçalho), Ctrl+Alt+3 (Subcabeçalho) e Ctrl+Alt+0 (Corpo), e esses atalhos passaram a funcionar no teclado brasileiro (ABNT2). Os atalhos de múltiplos cursores com Ctrl+Alt também.',
-      'Deixe as notas do seu jeito: escolha a fonte, o tamanho do texto, o espaçamento entre as linhas, a largura do texto, o tema (claro, escuro ou igual ao Windows) e a cor de destaque. Também dá para desligar o título automático na primeira linha, a prévia na lista e a data no topo da nota, e escolher uma fonte de máquina de escrever para os arquivos .txt e .md.',
+      'Deixe as notas do seu jeito: escolha a fonte, o tamanho do texto, o espaçamento entre as linhas, a largura do texto, o tema (claro, escuro ou igual ao Windows) e a cor de destaque, que pode ser uma da lista ou uma cor sua, digitada em hexadecimal (como #1E90FF) ou em RGB. Também dá para desligar o título automático na primeira linha, a prévia na lista e a data no topo da nota, e escolher uma fonte de máquina de escrever para os arquivos .txt e .md.',
     ],
   },
   {
