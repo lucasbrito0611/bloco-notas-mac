@@ -18,6 +18,8 @@ export function FindBar({
   onClose,
   // Texto do campo e da região: "Localizar na nota" ou, no editor de arquivo, "Localizar no arquivo".
   label = 'Localizar na nota',
+  // Dica do botão de mostrar a substituição, com o atalho em vigor (vem do App).
+  replaceHint = 'Mostrar substituição',
 }) {
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
@@ -59,7 +61,7 @@ export function FindBar({
         {!readOnly && (
           <button
             className="find-btn expand"
-            title={showReplace ? 'Ocultar substituição' : 'Mostrar substituição (Ctrl+H)'}
+            title={showReplace ? 'Ocultar substituição' : replaceHint}
             onClick={() => onToggleReplace(!showReplace)}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">

@@ -9,6 +9,10 @@ import { PaletteModal } from './components/PaletteModal.jsx'
 import { ContextMenu } from './components/ContextMenu.jsx'
 import { FileEditor } from './components/FileEditor.jsx'
 import { useOpenFiles } from './components/useOpenFiles.js'
+import { SettingsModal } from './components/SettingsModal.jsx'
+import { useSettings } from './useConfiguracoes.js'
+import { ACTIONS, actionById, formatKey, resolveBindings } from './atalhos.js'
+import { globalActionFor, editorActionFromOutside, withShortcut } from './atalhosApp.js'
 import { OPEN_FILES, filterFiles, folderOf, extOf, hasPendingEdit, openFailureMessage } from './arquivos.js'
 import { textToHtml } from './editor/plainText.js'
 import appIcon from '../build/icon.png'
@@ -70,6 +74,8 @@ const ICONS = {
   close: 'M18 6 6 18M6 6l12 12',
   sort: 'M3 8l4-4 4 4M7 4v16M21 16l-4 4-4-4M17 20V4',
   fileText: 'M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8',
+  settings:
+    'M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
 }
 
 function Icon({ name, size = 18 }) {
@@ -106,24 +112,27 @@ function usePopover() {
   return { open, setOpen, ref }
 }
 
+// id = ação de src/atalhos.js: o atalho em vigor aparece à direita de cada item.
 const FORMATS = [
-  { label: 'Título', cls: 'fmt-h1', run: (c) => c.setHeading({ level: 1 }), active: (e) => e.isActive('heading', { level: 1 }) },
-  { label: 'Cabeçalho', cls: 'fmt-h2', run: (c) => c.setHeading({ level: 2 }), active: (e) => e.isActive('heading', { level: 2 }) },
-  { label: 'Subcabeçalho', cls: 'fmt-h3', run: (c) => c.setHeading({ level: 3 }), active: (e) => e.isActive('heading', { level: 3 }) },
-  { label: 'Corpo', cls: '', run: (c) => c.setParagraph(), active: (e) => e.isActive('paragraph') },
-  { label: 'Monoespaçado', cls: 'fmt-mono', run: (c) => c.toggleCodeBlock(), active: (e) => e.isActive('codeBlock') },
-  { label: '• Lista com marcadores', cls: '', run: (c) => c.toggleBulletList(), active: (e) => e.isActive('bulletList') },
-  { label: '1. Lista numerada', cls: '', run: (c) => c.toggleOrderedList(), active: (e) => e.isActive('orderedList') },
+  { id: 'fmt-h1', label: 'Título', cls: 'fmt-h1', run: (c) => c.setHeading({ level: 1 }), active: (e) => e.isActive('heading', { level: 1 }) },
+  { id: 'fmt-h2', label: 'Cabeçalho', cls: 'fmt-h2', run: (c) => c.setHeading({ level: 2 }), active: (e) => e.isActive('heading', { level: 2 }) },
+  { id: 'fmt-h3', label: 'Subcabeçalho', cls: 'fmt-h3', run: (c) => c.setHeading({ level: 3 }), active: (e) => e.isActive('heading', { level: 3 }) },
+  { id: 'fmt-p', label: 'Corpo', cls: '', run: (c) => c.setParagraph(), active: (e) => e.isActive('paragraph') },
+  { id: 'fmt-code', label: 'Monoespaçado', cls: 'fmt-mono', run: (c) => c.toggleCodeBlock(), active: (e) => e.isActive('codeBlock') },
+  { id: 'fmt-bullet', label: '• Lista com marcadores', cls: '', run: (c) => c.toggleBulletList(), active: (e) => e.isActive('bulletList') },
+  { id: 'fmt-ordered', label: '1. Lista numerada', cls: '', run: (c) => c.toggleOrderedList(), active: (e) => e.isActive('orderedList') },
 ]
 
-function FormatMenu({ editor }) {
-  const { open, setOpen, ref } = usePopover()
+const MARKS = [
+  { name: 'bold', id: 'fmt-bold', label: 'N', title: 'Negrito', cls: 'b' },
+  { name: 'italic', id: 'fmt-italic', label: 'I', title: 'Itálico', cls: 'i' },
+  { name: 'underline', id: 'fmt-underline', label: 'S', title: 'Sublinhado', cls: 'u' },
+  { name: 'strike', id: 'fmt-strike', label: 'S', title: 'Tachado', cls: 's' },
+]
 
-  const mark = (name, label, cls) => (
-    <button className={`mark-btn ${cls} ${editor.isActive(name) ? 'on' : ''}`} onClick={() => editor.chain().focus().toggleMark(name).run()}>
-      {label}
-    </button>
-  )
+// Menu "Aa". Mostra o atalho de cada formato, para quem não conhece descobrir, e leva para as Configurações.
+function FormatMenu({ editor, bindings, onCustomize }) {
+  const { open, setOpen, ref } = usePopover()
 
   return (
     <div className="format-menu" ref={ref}>
@@ -131,12 +140,19 @@ function FormatMenu({ editor }) {
         <span className="aa">Aa</span>
       </button>
       {open && (
-        <div className="popover">
+        <div className="popover format-popover">
           <div className="marks">
-            {mark('bold', 'N', 'b')}
-            {mark('italic', 'I', 'i')}
-            {mark('underline', 'S', 'u')}
-            {mark('strike', 'S', 's')}
+            {MARKS.map((m) => (
+              <button
+                key={m.name}
+                className={`mark-btn ${m.cls} ${editor.isActive(m.name) ? 'on' : ''}`}
+                title={withShortcut(m.title, bindings[m.id])}
+                aria-label={m.title}
+                onClick={() => editor.chain().focus().toggleMark(m.name).run()}
+              >
+                {m.label}
+              </button>
+            ))}
           </div>
           {FORMATS.map((f) => (
             <button
@@ -147,9 +163,20 @@ function FormatMenu({ editor }) {
                 setOpen(false)
               }}
             >
-              {f.label}
+              <span className="fmt-label">{f.label}</span>
+              {bindings[f.id] && <kbd className="fmt-kbd">{formatKey(bindings[f.id])}</kbd>}
             </button>
           ))}
+          <div className="popover-sep" />
+          <button
+            className="fmt fmt-link"
+            onClick={() => {
+              setOpen(false)
+              onCustomize()
+            }}
+          >
+            Personalizar atalhos…
+          </button>
         </div>
       )}
     </div>
@@ -205,10 +232,10 @@ const SHARE_ACTIONS = [
   { label: 'Exportar como PDF…', format: 'pdf' },
   { label: 'Exportar como Markdown…', format: 'md' },
   { label: 'Exportar como texto…', format: 'txt' },
-  { label: 'Imprimir… (Ctrl+Alt+P)', format: 'print' },
+  { label: 'Imprimir…', format: 'print', id: 'print-note' },
 ]
 
-function ShareMenu({ onExport, onPrint }) {
+function ShareMenu({ onExport, onPrint, bindings }) {
   const { open, setOpen, ref } = usePopover()
   return (
     <div className="format-menu" ref={ref}>
@@ -227,7 +254,8 @@ function ShareMenu({ onExport, onPrint }) {
                 else onExport(a.format)
               }}
             >
-              {a.label}
+              <span className="fmt-label">{a.label}</span>
+              {a.id && bindings[a.id] && <kbd className="fmt-kbd">{formatKey(bindings[a.id])}</kbd>}
             </button>
           ))}
         </div>
@@ -237,11 +265,13 @@ function ShareMenu({ onExport, onPrint }) {
 }
 
 // end (a busca) fica na mesma barra da formatação.
-function NoteEditor({ note, onChange, onTogglePin, onRestore, onChordChange, onExport, onPrint, findBar, editorRef, end }) {
+// getBindings: função estável que lê os atalhos em vigor a cada tecla (mudar um atalho não recria o editor).
+// bindings: os mesmos atalhos, para mostrar nas dicas e no menu "Aa".
+function NoteEditor({ note, onChange, onTogglePin, onRestore, onChordChange, onExport, onPrint, findBar, editorRef, end, getBindings, bindings, onCustomizeShortcuts }) {
   const fileInput = useRef(null)
   const inTrash = Boolean(note.deletedAt)
   const editor = useEditor({
-    extensions: buildExtensions({ onFiles: insertFiles, onChordChange }),
+    extensions: buildExtensions({ onFiles: insertFiles, onChordChange, getBindings }),
     content: note.html,
     // Nota no lixo é só para leitura: para editar, primeiro recupere.
     editable: !inTrash,
@@ -293,10 +323,10 @@ function NoteEditor({ note, onChange, onTogglePin, onRestore, onChordChange, onE
     <>
       <header className="editor-bar drag">
         <div className="tools no-drag">
-          <FormatMenu editor={editor} />
+          <FormatMenu editor={editor} bindings={bindings} onCustomize={onCustomizeShortcuts} />
           <button
             className={`tool ${editor.isActive('taskList') ? 'on' : ''}`}
-            title="Lista de verificação (Ctrl+Shift+L)"
+            title={withShortcut('Lista de verificação', bindings['fmt-task'])}
             onClick={() => editor.chain().focus().toggleTaskList().run()}
           >
             <Icon name="check" />
@@ -318,7 +348,7 @@ function NoteEditor({ note, onChange, onTogglePin, onRestore, onChordChange, onE
           <button className={`tool ${note.pinned ? 'on' : ''}`} title={note.pinned ? 'Desafixar nota' : 'Fixar nota'} onClick={onTogglePin}>
             <Icon name="pin" />
           </button>
-          <ShareMenu onExport={onExport} onPrint={onPrint} />
+          <ShareMenu onExport={onExport} onPrint={onPrint} bindings={bindings} />
         </div>
         {end}
       </header>
@@ -459,6 +489,15 @@ const ipcError = (err) => String(err?.message || err).replace(/^Error invoking r
 const clampZoom = (v) => Math.round(Math.min(1.8, Math.max(0.7, v)) * 10) / 10
 // Pastas que não existem de verdade: não dá para renomear nem soltar notas nelas (a lixeira aceita soltar).
 const isVirtualFolder = (id) => id === ALL || id === TRASH || id === OPEN_FILES
+// Atalho padrão de cada ação: o useSettings usa para apagar o override quando o usuário volta ao padrão.
+const defaultKeyOf = (id) => actionById(id)?.defaultKey
+// Onde está o foco, para os atalhos do editor que também valem fora dele (src/atalhosApp.js).
+const focusZone = () => {
+  const el = document.activeElement
+  if (el?.closest?.('.ProseMirror')) return 'editor'
+  if (el?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return 'campo'
+  return 'fora'
+}
 
 export default function App() {
   const [data, setData] = useState(null)
@@ -494,6 +533,14 @@ export default function App() {
   const [openFiles, filesCtl] = useOpenFiles()
   const [fileId, setFileId] = useState(null)
   const [openFailures, setOpenFailures] = useState([])
+  // Configurações (aparência + atalhos), gravadas no localStorage. settingsTab: aba aberta, ou null (fechada).
+  const settingsApi = useSettings({ defaultKeyOf })
+  const [settingsTab, setSettingsTab] = useState(null)
+  // Teclas em vigor. O editor lê pelo ref a cada tecla, então trocar um atalho não recria o editor.
+  const bindings = useMemo(() => resolveBindings(settingsApi.settings.shortcuts), [settingsApi.settings.shortcuts])
+  const bindingsRef = useRef(bindings)
+  bindingsRef.current = bindings
+  const getBindings = useCallback(() => bindingsRef.current, [])
   const searchRef = useRef(null)
   const sidebarRef = useRef(null)
   const editorRef = useRef(null)
@@ -999,26 +1046,37 @@ ${ipcError(err)}`)
     }
 
     const canEditNote = Boolean(note && !note.deletedAt)
+    // Atalho em vigor de cada comando (o que o usuário escolheu nas Configurações; vazio se ele tirou).
+    const sc = (id) => formatKey(bindings[id])
+    const inEditor = (run) => () => {
+      const ed = editorRef.current
+      if (!ed) return
+      ed.commands.focus()
+      run(ed)
+    }
     const commands = [
-      { id: 'new-note', label: 'Nova nota', shortcut: 'Ctrl+N', run: newNote },
-      { id: 'new-folder', label: 'Nova pasta', shortcut: 'Ctrl+Shift+N', run: newFolder },
-      { id: 'quick-open', label: 'Ir para nota', shortcut: 'Ctrl+P', run: () => setPalette({ mode: 'quickOpen', query: '' }) },
-      { id: 'toggle-sidebar', label: 'Mostrar / ocultar barra de pastas', shortcut: 'Ctrl+\\', run: () => setSidebarOpen((v) => !v) },
-      { id: 'global-search', label: 'Buscar em todas as notas', shortcut: 'Ctrl+Shift+F', run: () => searchRef.current?.focus() },
-      { id: 'focus-folders', label: 'Focar pastas', shortcut: 'Ctrl+1', run: focusSidebar },
-      { id: 'focus-list', label: 'Focar lista de notas', shortcut: 'Ctrl+2', run: () => listRef.current?.focus() },
-      { id: 'focus-editor', label: 'Focar editor', shortcut: 'Ctrl+3', run: () => editorRef.current?.commands.focus() },
-      { id: 'hist-back', label: 'Nota anterior do histórico', shortcut: 'Alt+←', run: () => stepHistory(-1) },
-      { id: 'hist-fwd', label: 'Próxima nota do histórico', shortcut: 'Alt+→', run: () => stepHistory(1) },
-      { id: 'zoom-in', label: 'Aumentar zoom do editor', shortcut: 'Ctrl+=', run: () => applyZoom((z) => z + 0.1) },
-      { id: 'zoom-out', label: 'Diminuir zoom do editor', shortcut: 'Ctrl+-', run: () => applyZoom((z) => z - 0.1) },
-      { id: 'zoom-reset', label: 'Resetar zoom do editor', shortcut: 'Ctrl+0', run: () => applyZoom(1) },
-      ...(note ? [{ id: 'find-note', label: 'Localizar na nota', shortcut: 'Ctrl+F', run: () => openFind(false) }] : []),
+      { id: 'new-note', label: 'Nova nota', shortcut: sc('new-note'), run: newNote },
+      { id: 'new-folder', label: 'Nova pasta', shortcut: sc('new-folder'), run: newFolder },
+      { id: 'quick-open', label: 'Ir para nota', shortcut: sc('quick-open'), run: () => setPalette({ mode: 'quickOpen', query: '' }) },
+      { id: 'toggle-sidebar', label: 'Mostrar / ocultar barra de pastas', shortcut: sc('toggle-sidebar'), run: () => setSidebarOpen((v) => !v) },
+      { id: 'global-search', label: 'Buscar em todas as notas', shortcut: sc('global-search'), run: () => searchRef.current?.focus() },
+      { id: 'focus-folders', label: 'Focar pastas', shortcut: sc('focus-folders'), run: focusSidebar },
+      { id: 'focus-list', label: 'Focar lista de notas', shortcut: sc('focus-list'), run: () => listRef.current?.focus() },
+      { id: 'focus-editor', label: 'Focar editor', shortcut: sc('focus-editor'), run: () => editorRef.current?.commands.focus() },
+      { id: 'hist-back', label: 'Nota anterior do histórico', shortcut: sc('hist-back'), run: () => stepHistory(-1) },
+      { id: 'hist-fwd', label: 'Próxima nota do histórico', shortcut: sc('hist-fwd'), run: () => stepHistory(1) },
+      { id: 'zoom-in', label: 'Aumentar zoom do editor', shortcut: sc('zoom-in'), run: () => applyZoom((z) => z + 0.1) },
+      { id: 'zoom-out', label: 'Diminuir zoom do editor', shortcut: sc('zoom-out'), run: () => applyZoom((z) => z - 0.1) },
+      { id: 'zoom-reset', label: 'Resetar zoom do editor', shortcut: sc('zoom-reset'), run: () => applyZoom(1) },
+      { id: 'open-settings', label: 'Abrir Configurações', shortcut: sc('open-settings'), run: () => setSettingsTab('atalhos') },
+      { id: 'open-settings-shortcuts', label: 'Abrir Configurações › Atalhos', run: () => setSettingsTab('atalhos') },
+      { id: 'open-settings-appearance', label: 'Abrir Configurações › Aparência', run: () => setSettingsTab('aparencia') },
+      ...(note ? [{ id: 'find-note', label: 'Localizar na nota', shortcut: sc('find-note'), run: () => openFind(false) }] : []),
       ...(openFile
         ? [
-            { id: 'find-file', label: 'Localizar no arquivo', shortcut: 'Ctrl+F', run: () => openFind(false) },
+            { id: 'find-file', label: 'Localizar no arquivo', shortcut: sc('find-note'), run: () => openFind(false) },
             ...(openFile.status !== 'somente-leitura'
-              ? [{ id: 'replace-file', label: 'Localizar e substituir no arquivo', shortcut: 'Ctrl+H', run: () => openFind(true) }]
+              ? [{ id: 'replace-file', label: 'Localizar e substituir no arquivo', shortcut: sc('replace-note'), run: () => openFind(true) }]
               : []),
             { id: 'file-to-notes', label: 'Salvar arquivo nas notas', run: () => saveFileToNotes(openFile.id) },
             { id: 'close-file', label: 'Fechar arquivo', run: () => closeFile(openFile.id) },
@@ -1026,7 +1084,7 @@ ${ipcError(err)}`)
         : []),
       ...(canEditNote
         ? [
-            { id: 'replace-note', label: 'Localizar e substituir na nota', shortcut: 'Ctrl+H', run: () => openFind(true) },
+            { id: 'replace-note', label: 'Localizar e substituir na nota', shortcut: sc('replace-note'), run: () => openFind(true) },
             {
               id: 'pin-note',
               label: note.pinned ? 'Desafixar nota' : 'Fixar nota',
@@ -1035,21 +1093,21 @@ ${ipcError(err)}`)
             { id: 'move-note', label: 'Mover nota para pasta…', run: () => setPalette({ mode: 'moveNote', query: '' }) },
             { id: 'duplicate-note', label: 'Duplicar nota', run: () => duplicate(note.id) },
             { id: 'del-note', label: 'Mover nota para lixeira', shortcut: 'Delete', run: deleteNote },
-            { id: 'fmt-h1', label: 'Formatar como Título', shortcut: 'Ctrl+Alt+1', run: () => editorRef.current?.chain().focus().setHeading({ level: 1 }).run() },
-            { id: 'fmt-h2', label: 'Formatar como Cabeçalho', shortcut: 'Ctrl+Alt+2', run: () => editorRef.current?.chain().focus().setHeading({ level: 2 }).run() },
-            { id: 'fmt-h3', label: 'Formatar como Subcabeçalho', shortcut: 'Ctrl+Alt+3', run: () => editorRef.current?.chain().focus().setHeading({ level: 3 }).run() },
-            { id: 'fmt-p', label: 'Formatar como Corpo', shortcut: 'Ctrl+Alt+0', run: () => editorRef.current?.chain().focus().setParagraph().run() },
-            { id: 'fmt-task', label: 'Alternar lista de verificação', shortcut: 'Ctrl+Shift+L', run: () => editorRef.current?.chain().focus().toggleTaskList().run() },
-            { id: 'fmt-bullet', label: 'Alternar lista com marcadores', shortcut: 'Ctrl+Shift+8', run: () => editorRef.current?.chain().focus().toggleBulletList().run() },
-            { id: 'fmt-ordered', label: 'Alternar lista numerada', shortcut: 'Ctrl+Shift+7', run: () => editorRef.current?.chain().focus().toggleOrderedList().run() },
-            { id: 'fmt-quote', label: 'Alternar citação', shortcut: 'Ctrl+Shift+B', run: () => editorRef.current?.chain().focus().toggleBlockquote().run() },
-            { id: 'fmt-code', label: 'Alternar bloco monoespaçado', shortcut: 'Ctrl+Alt+C', run: () => editorRef.current?.chain().focus().toggleCodeBlock().run() },
+            { id: 'fmt-h1', label: 'Formatar como Título', shortcut: sc('fmt-h1'), run: () => editorRef.current?.chain().focus().setHeading({ level: 1 }).run() },
+            { id: 'fmt-h2', label: 'Formatar como Cabeçalho', shortcut: sc('fmt-h2'), run: () => editorRef.current?.chain().focus().setHeading({ level: 2 }).run() },
+            { id: 'fmt-h3', label: 'Formatar como Subcabeçalho', shortcut: sc('fmt-h3'), run: () => editorRef.current?.chain().focus().setHeading({ level: 3 }).run() },
+            { id: 'fmt-p', label: 'Formatar como Corpo', shortcut: sc('fmt-p'), run: () => editorRef.current?.chain().focus().setParagraph().run() },
+            { id: 'fmt-task', label: 'Alternar lista de verificação', shortcut: sc('fmt-task'), run: () => editorRef.current?.chain().focus().toggleTaskList().run() },
+            { id: 'fmt-bullet', label: 'Alternar lista com marcadores', shortcut: sc('fmt-bullet'), run: () => editorRef.current?.chain().focus().toggleBulletList().run() },
+            { id: 'fmt-ordered', label: 'Alternar lista numerada', shortcut: sc('fmt-ordered'), run: () => editorRef.current?.chain().focus().toggleOrderedList().run() },
+            { id: 'fmt-quote', label: 'Alternar citação', shortcut: sc('fmt-quote'), run: () => editorRef.current?.chain().focus().toggleBlockquote().run() },
+            { id: 'fmt-code', label: 'Alternar bloco monoespaçado', shortcut: sc('fmt-code'), run: () => editorRef.current?.chain().focus().toggleCodeBlock().run() },
             { id: 'ins-table', label: 'Inserir tabela 3×3', run: () => editorRef.current?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: false }).run() },
-            { id: 'move-up', label: 'Mover linha para cima', shortcut: 'Alt+↑', run: () => editorRef.current?.chain().focus().moveLinesUp().run() },
-            { id: 'move-down', label: 'Mover linha para baixo', shortcut: 'Alt+↓', run: () => editorRef.current?.chain().focus().moveLinesDown().run() },
-            { id: 'dup-up', label: 'Duplicar linha acima', shortcut: 'Alt+Shift+↑', run: () => editorRef.current?.chain().focus().duplicateLinesUp().run() },
-            { id: 'dup-down', label: 'Duplicar linha abaixo', shortcut: 'Alt+Shift+↓', run: () => editorRef.current?.chain().focus().duplicateLinesDown().run() },
-            { id: 'del-line', label: 'Apagar linha inteira', shortcut: 'Ctrl+Shift+K', run: () => editorRef.current?.chain().focus().deleteLines().run() },
+            { id: 'move-up', label: 'Mover linha para cima', shortcut: sc('move-up'), run: () => editorRef.current?.chain().focus().moveLinesUp().run() },
+            { id: 'move-down', label: 'Mover linha para baixo', shortcut: sc('move-down'), run: () => editorRef.current?.chain().focus().moveLinesDown().run() },
+            { id: 'dup-up', label: 'Duplicar linha acima', shortcut: sc('dup-up'), run: () => editorRef.current?.chain().focus().duplicateLinesUp().run() },
+            { id: 'dup-down', label: 'Duplicar linha abaixo', shortcut: sc('dup-down'), run: () => editorRef.current?.chain().focus().duplicateLinesDown().run() },
+            { id: 'del-line', label: 'Apagar linha inteira', shortcut: sc('del-line'), run: () => editorRef.current?.chain().focus().deleteLines().run() },
             { id: 'sel-all-occ', label: 'Selecionar todas as ocorrências iguais', shortcut: 'Ctrl+Alt+L', run: () => editorRef.current?.chain().focus().selectAllOccurrences().run() },
           ]
         : []),
@@ -1062,17 +1120,26 @@ ${ipcError(err)}`)
             { id: 'export-pdf', label: 'Exportar nota como PDF', run: () => exportCurrentNote('pdf') },
             { id: 'export-md', label: 'Exportar nota como Markdown', run: () => exportCurrentNote('md') },
             { id: 'export-txt', label: 'Exportar nota como texto', run: () => exportCurrentNote('txt') },
-            { id: 'print-note', label: 'Imprimir nota', shortcut: 'Ctrl+Alt+P', run: printCurrentNote },
+            { id: 'print-note', label: 'Imprimir nota', shortcut: sc('print-note'), run: printCurrentNote },
           ]
         : []),
       { id: 'export', label: 'Exportar notas (.notas)', run: exportAll },
       { id: 'import', label: 'Importar notas (.notas)', run: importAll },
       { id: 'news', label: 'Ver novidades da versão', run: () => setNews({ title: 'Novidades', entries: allNews(currentVersion) }) },
     ]
+    // As ações do editor que ainda não estão na lista (negrito, itálico, recuo, selecionar linha...) entram
+    // também, com o nome e o atalho do registro (src/atalhos.js). Os títulos 4 a 6 ficam só nos atalhos.
+    if (canEditNote) {
+      const listed = new Set(commands.map((c) => c.id))
+      for (const a of ACTIONS) {
+        if (a.scope !== 'editor' || listed.has(a.id) || /^fmt-h[4-6]$/.test(a.id)) continue
+        commands.push({ id: a.id, label: a.label, shortcut: sc(a.id), run: inEditor((ed) => a.run(ed)) })
+      }
+    }
 
     const q = normalize(palette.query.trim())
     return q ? commands.filter((c) => normalize(c.label).includes(q) || normalize(c.shortcut || '').includes(q)) : commands
-  }, [palette, data, note, openFile, folderId, currentVersion, saveFileToNotes, closeFile, newNote, newFolder, focusSidebar, stepHistory, applyZoom, openFind, updateNote, moveNoteTo, duplicate, deleteNote, restore, exportAll, importAll, navigateToNote, exportCurrentNote, printCurrentNote])
+  }, [palette, data, note, openFile, folderId, currentVersion, bindings, saveFileToNotes, closeFile, newNote, newFolder, focusSidebar, stepHistory, applyZoom, openFind, updateNote, moveNoteTo, duplicate, deleteNote, restore, exportAll, importAll, navigateToNote, exportCurrentNote, printCurrentNote])
 
   const contextMenuItems = useMemo(() => {
     if (!contextMenu || !data) return null
@@ -1125,40 +1192,85 @@ ${ipcError(err)}`)
     ]
   }, [contextMenu, data, openFiles, sortBy, restore, deleteNoteById, updateNote, moveNoteTo, duplicate, saveFileToNotes, closeFile])
 
-  // atalhos globais (app + navegação VS Code)
+  // Atalhos globais do App. As teclas vêm de src/atalhos.js (com o que o usuário mudou nas Configurações);
+  // aqui só o que cada ação faz. As ações do editor (formatação, linhas) são tratadas dentro do editor.
+  const runAppAction = useCallback(
+    (id) => {
+      switch (id) {
+        case 'new-note':
+          return newNote()
+        case 'new-folder':
+          return newFolder()
+        case 'print-note':
+          return printCurrentNote()
+        case 'quick-open':
+          return setPalette((p) => (p?.mode === 'quickOpen' ? null : { mode: 'quickOpen', query: '' }))
+        case 'command-palette':
+          return setPalette((p) => (p?.mode === 'commands' ? null : { mode: 'commands', query: '' }))
+        case 'focus-folders':
+          return focusSidebar()
+        case 'focus-list':
+          return listRef.current?.focus()
+        case 'focus-editor':
+          return editorRef.current?.commands.focus()
+        case 'prev-note':
+          return stepNoteInList(-1)
+        case 'next-note':
+          return stepNoteInList(1)
+        case 'hist-back':
+          return stepHistory(-1)
+        case 'hist-fwd':
+          return stepHistory(1)
+        case 'global-search':
+          searchRef.current?.focus()
+          return searchRef.current?.select()
+        case 'find-note':
+          return openFind(false)
+        case 'replace-note':
+          return openFind(true)
+        case 'zoom-in':
+          return applyZoom((z) => z + 0.1)
+        case 'zoom-out':
+          return applyZoom((z) => z - 0.1)
+        case 'zoom-reset':
+          return applyZoom(1)
+        case 'toggle-sidebar':
+          return setSidebarOpen((v) => !v)
+        case 'open-settings':
+          return setSettingsTab('atalhos')
+      }
+    },
+    [newNote, newFolder, printCurrentNote, focusSidebar, stepNoteInList, stepHistory, openFind, applyZoom],
+  )
+
   useEffect(() => {
     const onKey = (e) => {
-      if (showUpdateModal(update) || news || openFailures.length || renaming || contextMenu) return
-      // Ctrl+Alt+P: imprimir (Ctrl+P já é "ir para nota"). Vem antes do teste de AltGr porque, em
-      // teclados como o ABNT2, o Windows pode marcar Ctrl+Alt como AltGr. Conferir e.key === 'p'
-      // garante que não é um AltGr digitando outra letra (no US-Internacional, AltGr+P digita "ö").
-      if (!palette && e.ctrlKey && e.altKey && !e.shiftKey && e.key.toLowerCase() === 'p') {
+      // Uma janela por cima (atualização, novidades, Configurações...), renomeando pasta ou menu aberto: nada roda.
+      const blocked = Boolean(showUpdateModal(update) || news || openFailures.length || renaming || contextMenu || settingsTab)
+      // Primeiro o atalho registrado. Não descarta eventos com defaultPrevented: dentro do editor, o
+      // ProseMirror já chamou preventDefault nas teclas das ações do App (src/editor/shortcuts.js).
+      const id = globalActionFor(bindingsRef.current, e, { blocked, paletteOpen: Boolean(palette) })
+      if (id) {
         e.preventDefault()
-        printCurrentNote()
+        runAppAction(id)
         return
       }
+      if (blocked) return
+      // AltGr (ABNT2): Ctrl+Alt chega com AltGraph. Se não era um atalho registrado, é alguém digitando.
       if (e.getModifierState?.('AltGraph')) return
-
-      const mod = e.ctrlKey || e.metaKey
-      const k = e.key.toLowerCase()
-
-      if (mod && !e.altKey && k === 'p' && e.shiftKey) {
-        e.preventDefault()
-        setPalette((p) => (p?.mode === 'commands' ? null : { mode: 'commands', query: '' }))
-        return
-      }
-      if (mod && !e.altKey && !e.shiftKey && k === 'p') {
-        e.preventDefault()
-        setPalette((p) => (p?.mode === 'quickOpen' ? null : { mode: 'quickOpen', query: '' }))
-        return
-      }
       if (palette) return
 
-      if (!mod && e.altKey && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      // Lista de verificação com o foco na lista ou nas pastas: foca o editor e alterna, como antes.
+      const editorId = editorActionFromOutside(bindingsRef.current, e, { focus: focusZone(), canEdit: Boolean(note && !note.deletedAt) })
+      if (editorId && editorRef.current) {
         e.preventDefault()
-        stepHistory(e.key === 'ArrowLeft' ? -1 : 1)
+        editorRef.current.commands.focus()
+        actionById(editorId)?.run(editorRef.current)
         return
       }
+
+      // Teclas fixas (não aparecem nas Configurações para trocar).
+      const mod = e.ctrlKey || e.metaKey
       if (!mod && !e.altKey && e.key === 'F3' && findOpen && editorRef.current) {
         e.preventDefault()
         if (e.shiftKey) editorRef.current.commands.prevNoteMatch()
@@ -1171,35 +1283,20 @@ ${ipcError(err)}`)
           e.preventDefault()
           setRenaming(folderId)
         }
-        return
       }
-
-      if (!mod || e.altKey) return
-
-      if (k === 'n' && e.shiftKey) newFolder()
-      else if (k === 'n' && !e.shiftKey) newNote()
-      else if (k === 'f' && e.shiftKey) {
-        searchRef.current?.focus()
-        searchRef.current?.select()
-      } else if (k === 'f' && !e.shiftKey) openFind(false)
-      else if (k === 'h' && !e.shiftKey) openFind(true)
-      // O editor de arquivo não tem lista de verificação (o comando nem existe lá).
-      else if (k === 'l' && e.shiftKey) !inFiles && editorRef.current?.chain().focus().toggleTaskList().run()
-      else if (!e.shiftKey && (e.key === '\\' || e.code === 'Backslash')) setSidebarOpen((v) => !v)
-      else if (!e.shiftKey && e.key === '1') focusSidebar()
-      else if (!e.shiftKey && e.key === '2') listRef.current?.focus()
-      else if (!e.shiftKey && e.key === '3') editorRef.current?.commands.focus()
-      else if (!e.shiftKey && e.key === 'PageUp') stepNoteInList(-1)
-      else if (!e.shiftKey && e.key === 'PageDown') stepNoteInList(1)
-      else if (e.key === '=' || e.key === '+' || e.code === 'NumpadAdd') applyZoom((z) => z + 0.1)
-      else if (e.key === '-' || e.code === 'Minus' || e.code === 'NumpadSubtract') applyZoom((z) => z - 0.1)
-      else if (!e.shiftKey && (e.key === '0' || e.code === 'Numpad0')) applyZoom(1)
-      else return
-      e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [update, news, openFailures, renaming, contextMenu, palette, findOpen, sidebarOpen, folderId, inFiles, newNote, newFolder, openFind, focusSidebar, stepHistory, stepNoteInList, applyZoom, printCurrentNote])
+  }, [update, news, openFailures, renaming, contextMenu, settingsTab, palette, findOpen, sidebarOpen, folderId, note, runAppAction])
+
+  // Fechar as Configurações devolve o foco ao editor (ou à lista, sem nota aberta).
+  const closeSettings = useCallback(() => {
+    setSettingsTab(null)
+    requestAnimationFrame(() => {
+      if (editorRef.current && !editorRef.current.isDestroyed) editorRef.current.commands.focus()
+      else listRef.current?.focus()
+    })
+  }, [])
 
   if (!data) return null
 
@@ -1261,6 +1358,7 @@ ${ipcError(err)}`)
     findInputRef,
     replaceInputRef,
     onClose: closeFind,
+    replaceHint: withShortcut('Mostrar substituição', bindings['replace-note']),
   }
 
   // Apagar e nova nota ficam em cima da lista; a busca fica no meio da barra do editor.
@@ -1269,7 +1367,7 @@ ${ipcError(err)}`)
       <button className="tool" title={note?.deletedAt ? 'Apagar permanentemente' : 'Mover para Apagadas Recentemente'} onClick={deleteNote} disabled={!note}>
         <Icon name="trash" />
       </button>
-      <button className="tool" title="Nova nota (Ctrl+N)" onClick={newNote}>
+      <button className="tool" title={withShortcut('Nova nota', bindings['new-note'])} onClick={newNote}>
         <Icon name="compose" />
       </button>
     </div>
@@ -1282,7 +1380,7 @@ ${ipcError(err)}`)
           Atualizar
         </button>
       )}
-      <div className="search" title="Buscar em todas as notas (Ctrl+Shift+F)">
+      <div className="search" title={withShortcut('Buscar em todas as notas', bindings['global-search'])}>
         <Icon name="search" size={15} />
         <input ref={searchRef} placeholder="Buscar" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQuery('')} />
         {query && (
@@ -1379,6 +1477,14 @@ ${ipcError(err)}`)
             <button title="Trazer as notas de um arquivo .notas" onClick={importAll}>
               <Icon name="import" size={16} /> Importar
             </button>
+            <button
+              className="settings-button"
+              title={withShortcut('Configurações: atalhos e aparência', bindings['open-settings'])}
+              aria-label="Configurações"
+              onClick={() => setSettingsTab('atalhos')}
+            >
+              <Icon name="settings" size={16} />
+            </button>
           </div>
           <button className="about" title="O que mudou em cada versão" onClick={() => setNews({ title: 'Novidades', entries: allNews(currentVersion) })}>
             Notas {currentVersion} · Novidades
@@ -1389,7 +1495,7 @@ ${ipcError(err)}`)
       <section className="list">
         <header className="list-bar drag">
           <div className="tools no-drag">
-            <button className="tool" title="Mostrar/ocultar pastas (Ctrl+\)" onClick={() => setSidebarOpen(!sidebarOpen)}>
+            <button className="tool" title={withShortcut('Mostrar/ocultar pastas', bindings['toggle-sidebar'])} onClick={() => setSidebarOpen(!sidebarOpen)}>
               <Icon name="sidebar" />
             </button>
             <button
@@ -1517,6 +1623,7 @@ ${ipcError(err)}`)
               onKeepMine={() => filesCtl.keepMine(openFile.id)}
               onRetry={() => filesCtl.retry(openFile.id)}
               onChordChange={setChord}
+              getBindings={getBindings}
               findBar={findBar}
               end={barEnd}
               closeIcon={<Icon name="close" />}
@@ -1540,6 +1647,9 @@ ${ipcError(err)}`)
             onPrint={printCurrentNote}
             findBar={findBar}
             end={barEnd}
+            getBindings={getBindings}
+            bindings={bindings}
+            onCustomizeShortcuts={() => setSettingsTab('atalhos')}
           />
         ) : (
           <>
@@ -1570,6 +1680,8 @@ ${ipcError(err)}`)
           onClose={() => setPalette(null)}
         />
       )}
+
+      {settingsTab && <SettingsModal api={settingsApi} initialTab={settingsTab} onClose={closeSettings} />}
 
       {showUpdateModal(update) && (
         <UpdateModal

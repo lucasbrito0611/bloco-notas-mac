@@ -8,10 +8,12 @@ import { FindBar } from './FindBar.jsx'
 // Separado do NoteEditor: sem formatação, tabela, anexo, fixar nem exportar.
 // O pai recria o componente (key com id + revision) quando o conteúdo vem de fora (recarregar, abrir de novo).
 // Criar o editor com o texto não dispara "update", então abrir nunca grava.
-export function FileEditor({ file, onChange, onSaveToNotes, onClose, onReload, onKeepMine, onRetry, onChordChange, findBar, editorRef, end, closeIcon }) {
+// getBindings: os atalhos em vigor (os mesmos das notas), lidos a cada tecla. As ações de linha valem aqui;
+// as de formatação não têm comando neste editor e a tecla segue o caminho normal.
+export function FileEditor({ file, onChange, onSaveToNotes, onClose, onReload, onKeepMine, onRetry, onChordChange, getBindings, findBar, editorRef, end, closeIcon }) {
   const readOnly = file.status === 'somente-leitura'
   const editor = useEditor({
-    extensions: buildPlainTextExtensions({ onChordChange }),
+    extensions: buildPlainTextExtensions({ onChordChange, getBindings }),
     content: textToDoc(file.text),
     editable: !readOnly,
     shouldRerenderOnTransaction: true,
