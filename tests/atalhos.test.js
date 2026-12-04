@@ -243,7 +243,7 @@ describe('validateKey', () => {
     expect(validateKey('Ctrl+')).toEqual({ ok: false, reason: 'so-modificador' })
     expect(validateKey('Ctrl+Shift')).toEqual({ ok: false, reason: 'so-modificador' })
     expect(validateKey('Ctrl')).toEqual({ ok: false, reason: 'so-modificador' })
-    for (const k of ['Ctrl+C', 'Ctrl+X', 'Ctrl+V', 'Ctrl+Z', 'Ctrl+Y', 'Ctrl+A', 'Ctrl+Shift+Z', 'Alt+F4']) {
+    for (const k of ['Ctrl+C', 'Ctrl+X', 'Ctrl+V', 'Ctrl+Z', 'Ctrl+Y', 'Ctrl+A', 'Ctrl+Shift+Z', 'Alt+F4', 'Ctrl+Shift+I', 'Ctrl+R', 'Ctrl+Shift+R']) {
       expect(validateKey(k), k).toEqual({ ok: false, reason: 'reservada' })
     }
     for (const k of ['Shift+Ctrl+A', 'Ctrl+a', 'Ctrl+Ctrl+A', 'Ctrl+Insert', 'Ctrl++', '', 'Super+A']) {
@@ -280,6 +280,9 @@ describe('findConflict', () => {
     expect(findConflict(b, 'fmt-h2', 'Ctrl+K')?.type).toBe('fixed')
     expect(findConflict(b, 'fmt-h2', 'Ctrl+Alt+ArrowUp')?.type).toBe('fixed')
     expect(findConflict(b, 'fmt-h2', 'F2')?.type).toBe('fixed')
+    // Teclas do menu do Electron
+    expect(findConflict(b, 'fmt-h2', 'Ctrl+W')).toEqual({ type: 'fixed', label: 'Fechar a janela' })
+    expect(findConflict(b, 'fmt-h2', 'F11')?.type).toBe('fixed')
   })
   it('a própria ação não conflita; tecla livre não conflita; tecla liberada fica livre', () => {
     expect(findConflict(b, 'fmt-h2', 'Ctrl+Alt+2')).toBe(null)

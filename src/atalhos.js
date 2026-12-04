@@ -265,11 +265,20 @@ export const FIXED_SHORTCUTS = [
   { keys: 'F3', label: 'Próxima ocorrência da busca na nota', group: 'Editor', match: ['F3'] },
   { keys: 'Shift+F3', label: 'Ocorrência anterior da busca na nota', group: 'Editor', match: ['Shift+F3'] },
 
+  // Campos de busca (só valem com o foco no campo; por isso sem match)
+  { keys: 'Enter', label: 'Próxima ocorrência (na barra de localizar)', group: 'Busca' },
+  { keys: 'Shift+Enter', label: 'Ocorrência anterior (na barra de localizar)', group: 'Busca' },
+  { keys: 'Esc', label: 'Fechar a barra de localizar / limpar a busca', group: 'Busca' },
+
   // Pastas e lista
   { keys: 'F2', label: 'Renomear a pasta selecionada', group: 'Pastas e lista', match: ['F2'] },
   { keys: '↑ / ↓', label: 'Andar pelas pastas ou pela lista de notas', group: 'Pastas e lista' },
   { keys: 'Enter', label: 'Da pasta para a lista, da lista para o editor', group: 'Pastas e lista' },
   { keys: 'Delete', label: 'Apagar a nota selecionada na lista', group: 'Pastas e lista', match: ['Delete'] },
+
+  // Janela (menu do Electron em electron/main.cjs: pega a tecla antes da página)
+  { keys: 'F11', label: 'Tela cheia', group: 'Janela', match: ['F11'] },
+  { keys: 'Ctrl+W', label: 'Fechar a janela', group: 'Janela', match: ['Ctrl+W'] },
 
   // Sistema (iguais em todo o Windows)
   { keys: 'Ctrl+C', label: 'Copiar (sem seleção, copia a linha)', group: 'Sistema', match: ['Ctrl+C'] },
@@ -300,6 +309,10 @@ const RESERVED = new Set([
   'Ctrl+Shift+Escape', // Gerenciador de Tarefas
   'Alt+Tab',
   'Ctrl+Alt+Delete',
+  // Menu do Electron (electron/main.cjs): o acelerador roda antes da página ver a tecla.
+  'Ctrl+Shift+I', // ferramentas do desenvolvedor
+  'Ctrl+R', // recarregar (só em desenvolvimento)
+  'Ctrl+Shift+R', // recarregar forçado (só em desenvolvimento)
 ])
 
 // ---------- teclas em vigor ----------

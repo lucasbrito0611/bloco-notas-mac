@@ -203,11 +203,11 @@ describe('remapear um atalho', () => {
   })
 
   it('a tecla antiga não volta por outro caminho (Shift, keyCode, posição do ABNT2)', () => {
-    // Itálico removido: Ctrl+I e Ctrl+Shift+I (que cai no "Mod-I" do TipTap) param.
-    create('<p>Linha um</p>', { getBindings: () => resolveBindings({ 'fmt-italic': null }) })
+    // Sublinhado removido: Ctrl+U e Ctrl+Shift+U (que cai no "Mod-U" do TipTap) param.
+    create('<p>Linha um</p>', { getBindings: () => resolveBindings({ 'fmt-underline': null }) })
     editor.commands.setTextSelection(1, 6)
-    press('Ctrl+I')
-    press('Ctrl+Shift+I')
+    press('Ctrl+U')
+    press('Ctrl+Shift+U')
     expect(html()).toBe('<p>Linha um</p>')
     editor.destroy()
 
@@ -242,10 +242,10 @@ describe('remapear um atalho', () => {
   })
 
   it('tecla de uma ação do App não dispara nada dentro do editor (o App trata na janela)', () => {
-    // Ctrl+Shift+I hoje cai no itálico do TipTap; se virar "Nova nota", o editor não pode formatar.
-    create('<p>Linha um</p>', { getBindings: () => resolveBindings({ 'new-note': 'Ctrl+Shift+I' }) })
+    // Ctrl+Shift+U hoje cai no sublinhado do TipTap; se virar "Nova nota", o editor não pode formatar.
+    create('<p>Linha um</p>', { getBindings: () => resolveBindings({ 'new-note': 'Ctrl+Shift+U' }) })
     editor.commands.setTextSelection(1, 6)
-    expect(press('Ctrl+Shift+I')).toBe(true)
+    expect(press('Ctrl+Shift+U')).toBe(true)
     expect(html()).toBe('<p>Linha um</p>')
   })
 })
