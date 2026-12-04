@@ -351,6 +351,12 @@ ipcMain.handle('files:save', (_e, id, text, options) => arquivosAbertos.save(id,
 ipcMain.handle('files:reload', (_e, id) => arquivosAbertos.reload(id))
 ipcMain.handle('files:close', (_e, id) => arquivosAbertos.close(id))
 ipcMain.handle('app:version', () => app.getVersion())
+// Tema escolhido nas Configurações. O CSS acompanha por prefers-color-scheme, e o evento "updated" do nativeTheme
+// (em createWindow) atualiza a cor dos botões da janela. A interface não é confiável: qualquer outro valor é ignorado.
+const TEMAS = new Map([['claro', 'light'], ['escuro', 'dark'], ['auto', 'system']])
+ipcMain.handle('app:set-theme', (_e, modo) => {
+  if (typeof modo === 'string' && TEMAS.has(modo)) nativeTheme.themeSource = TEMAS.get(modo)
+})
 // A interface avisa que já gravou; aí a janela pode fechar.
 ipcMain.handle('app:close-ready', () => confirmarGravacao?.())
 

@@ -24,6 +24,13 @@
   --file-saved: #2f9e44;
   color-scheme: light;
 
+  /* aparência das notas (Configurações › Aparência). Os valores daqui são o visual de sempre;
+     src/configuracoes.js troca as variáveis no <html> quando o usuário escolhe outra coisa. */
+  --editor-font: 'Inter Variable', 'Segoe UI', system-ui, sans-serif;
+  --editor-font-size: 14px; /* tamanho do corpo; títulos, código e tabela são proporcionais (21/14, 17/14, 15/14, 13/14) */
+  --editor-line-height: 1.45;
+  --editor-max-width: none; /* largura da coluna de texto; none = a janela toda */
+
   /* movimento: curva que desacelera no fim, como no macOS (os mesmos valores estão em src/motion.js) */
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
   --motion: 280ms;
@@ -55,6 +62,24 @@
     --file-saved: #5ccf74;
     color-scheme: dark;
   }
+}
+
+/* ---------- cor de destaque (data-accent no <html>, vem de applyAppearance) ----------
+   O amarelo é o padrão e já está em :root. As outras cores trocam as mesmas três variáveis nos dois temas.
+   --accent-text é a cor do texto sobre o destaque (botões, item ativo do menu): contraste mínimo de 4,5:1.
+   O bloco do escuro precisa repetir --accent-text, senão herdaria o branco do claro. */
+html[data-accent='azul'] { --accent: #0a6cdc; --accent-soft: rgba(10, 108, 220, 0.24); --accent-text: #ffffff; }
+html[data-accent='verde'] { --accent: #1b7f43; --accent-soft: rgba(27, 127, 67, 0.24); --accent-text: #ffffff; }
+html[data-accent='rosa'] { --accent: #d6336c; --accent-soft: rgba(214, 51, 108, 0.22); --accent-text: #ffffff; }
+html[data-accent='roxo'] { --accent: #7c4dcc; --accent-soft: rgba(124, 77, 204, 0.24); --accent-text: #ffffff; }
+html[data-accent='laranja'] { --accent: #e8710a; --accent-soft: rgba(232, 113, 10, 0.26); --accent-text: #000000; }
+
+@media (prefers-color-scheme: dark) {
+  html[data-accent='azul'] { --accent: #4da3ff; --accent-soft: rgba(77, 163, 255, 0.26); --accent-text: #000000; }
+  html[data-accent='verde'] { --accent: #34c759; --accent-soft: rgba(52, 199, 89, 0.24); --accent-text: #000000; }
+  html[data-accent='rosa'] { --accent: #ff6b9a; --accent-soft: rgba(255, 107, 154, 0.26); --accent-text: #000000; }
+  html[data-accent='roxo'] { --accent: #b18cff; --accent-soft: rgba(177, 140, 255, 0.28); --accent-text: #000000; }
+  html[data-accent='laranja'] { --accent: #ff9f2e; --accent-soft: rgba(255, 159, 46, 0.26); --accent-text: #000000; }
 }
 
 * { box-sizing: border-box; }
@@ -192,7 +217,7 @@ input { font: inherit; color: inherit; }
   padding: 0 12px 0 22px;
   border-radius: 14px;
   background: var(--accent);
-  color: #000;
+  color: var(--accent-text);
   font-size: 12px;
   font-weight: 600;
   animation: pop-in var(--motion) var(--ease);
@@ -206,7 +231,7 @@ input { font: inherit; color: inherit; }
   height: 6px;
   margin-top: -3px;
   border-radius: 50%;
-  background: #000;
+  background: currentColor;
   opacity: 0.55;
 }
 .update-button:hover { filter: brightness(1.06); }
@@ -244,7 +269,7 @@ input { font: inherit; color: inherit; }
   font-weight: 500;
 }
 .btn:hover { background: var(--folder-sel); }
-.btn.primary { background: var(--accent); color: #000; font-weight: 600; }
+.btn.primary { background: var(--accent); color: var(--accent-text); font-weight: 600; }
 .btn.primary:hover { filter: brightness(1.06); }
 /* novidades: lista alinhada à esquerda, com rolagem quando o histórico é longo */
 .modal.news { width: 400px; }
@@ -332,6 +357,8 @@ input { font: inherit; color: inherit; }
 .note-sub { display: flex; gap: 8px; margin-top: 2px; white-space: nowrap; overflow: hidden; }
 .note-time { color: var(--text); font-size: 12px; flex-shrink: 0; }
 .note-preview { color: var(--text-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+/* "Mostrar prévia" desligado: a lista só mostra título e data. Nos arquivos abertos o .note-preview é a pasta do arquivo, que fica. */
+html[data-preview='off'] .note-item:not(.file-item) .note-preview { display: none; }
 .note-folder { display: flex; align-items: center; gap: 4px; color: var(--text-3); font-size: 11.5px; margin-top: 3px; }
 
 /* ---------- lixeira ---------- */
@@ -392,25 +419,33 @@ input { font: inherit; color: inherit; }
 /* O editor é recriado a cada nota aberta, então essa animação roda ao trocar de nota. */
 .editor-scroll { flex: 1; overflow-y: auto; padding: 0 22px 60px; cursor: text; animation: note-in var(--motion) var(--ease); }
 @keyframes note-in { from { opacity: 0; transform: translateY(4px); } }
-.note-date { text-align: center; color: var(--text-3); font-size: 12px; margin: 2px 0 16px; user-select: none; }
+.note-date { text-align: center; color: var(--text-3); font-size: 12px; margin: 2px auto 16px; user-select: none; }
+/* largura do texto (--editor-max-width): a coluna fica centralizada e a barra de rolagem continua na borda da janela.
+   O editor de arquivos .txt/.md ocupa a janela toda, como o Bloco de Notas. */
+.editor-scroll > .note-date, .editor-scroll > .editor:not(.file-editor) { max-width: var(--editor-max-width, none); margin-left: auto; margin-right: auto; }
+html[data-note-date='off'] .note-date { display: none; }
+html[data-note-date='off'] .editor:not(.file-editor) .ProseMirror { padding-top: 14px; }
 
 /* como no Mac, o texto ocupa a largura toda, alinhado à esquerda */
 .editor { user-select: text; }
-.ProseMirror { outline: none; font-size: calc(14px * var(--editor-scale, 1)); line-height: 1.45; min-height: 60vh; }
+/* o zoom (--editor-scale, Ctrl+= e Ctrl+-) multiplica por cima do tamanho escolhido nas Configurações */
+.ProseMirror { outline: none; font-family: var(--editor-font); font-size: calc(var(--editor-font-size, 14px) * var(--editor-scale, 1)); line-height: var(--editor-line-height, 1.45); min-height: 60vh; }
 .ProseMirror > * + * { margin-top: 0.15em; }
 .ProseMirror p { margin: 0; }
-.ProseMirror h1 { font-size: calc(21px * var(--editor-scale, 1)); margin: 0 0 6px; font-weight: 700; letter-spacing: -0.01em; }
-.ProseMirror h2 { font-size: calc(17px * var(--editor-scale, 1)); margin: 10px 0 4px; font-weight: 700; }
-.ProseMirror h3 { font-size: calc(15px * var(--editor-scale, 1)); margin: 8px 0 2px; font-weight: 600; }
+.ProseMirror h1 { font-size: calc(var(--editor-font-size, 14px) * 21 / 14 * var(--editor-scale, 1)); margin: 0 0 6px; font-weight: 700; letter-spacing: -0.01em; }
+.ProseMirror h2 { font-size: calc(var(--editor-font-size, 14px) * 17 / 14 * var(--editor-scale, 1)); margin: 10px 0 4px; font-weight: 700; }
+.ProseMirror h3 { font-size: calc(var(--editor-font-size, 14px) * 15 / 14 * var(--editor-scale, 1)); margin: 8px 0 2px; font-weight: 600; }
 /* como no Mac, a primeira linha da nota vira título mesmo sendo parágrafo */
-.ProseMirror > p:first-child { font-size: calc(21px * var(--editor-scale, 1)); font-weight: 700; letter-spacing: -0.01em; margin-bottom: 10px; }
+.ProseMirror > p:first-child { font-size: calc(var(--editor-font-size, 14px) * 21 / 14 * var(--editor-scale, 1)); font-weight: 700; letter-spacing: -0.01em; margin-bottom: 10px; }
+/* "Primeira linha como título" desligado: a primeira linha é um parágrafo como os outros */
+html[data-first-line='plain'] .ProseMirror > p:first-child { font-size: inherit; font-weight: inherit; letter-spacing: normal; margin-bottom: 0; }
 .ProseMirror a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
 /* mãozinha só com Ctrl apertado (o atributo data-ctrl é ligado em link.js) */
 .ProseMirror[data-ctrl] a[href] { cursor: pointer; }
 .ProseMirror ul, .ProseMirror ol { padding-left: 24px; margin: 2px 0; }
 .ProseMirror pre {
   font-family: 'Cascadia Mono', Consolas, monospace;
-  font-size: calc(13px * var(--editor-scale, 1));
+  font-size: calc(var(--editor-font-size, 14px) * 13 / 14 * var(--editor-scale, 1));
   background: var(--hover);
   border-radius: 6px;
   padding: 8px 12px;
@@ -477,14 +512,14 @@ input { font: inherit; color: inherit; }
 }
 .marks { display: flex; gap: 4px; padding: 2px 2px 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 .mark-btn { flex: 1; height: 28px; border-radius: 6px; background: var(--hover); font-size: 14px; }
-.mark-btn.on { background: var(--accent); color: #000; }
+.mark-btn.on { background: var(--accent); color: var(--accent-text); }
 .mark-btn.b { font-weight: 700; }
 .mark-btn.i { font-style: italic; font-family: Georgia, serif; }
 .mark-btn.u { text-decoration: underline; }
 .mark-btn.s { text-decoration: line-through; }
 
 .fmt { text-align: left; padding: 5px 10px; border-radius: 6px; }
-.fmt:hover { background: var(--accent); color: #000; }
+.fmt:hover { background: var(--accent); color: var(--accent-text); }
 .fmt.on::before { content: '✓'; position: absolute; left: 14px; }
 .fmt { padding-left: 26px; position: relative; }
 .fmt-h1 { font-size: 18px; font-weight: 700; }
@@ -550,7 +585,7 @@ input { font: inherit; color: inherit; }
   position: relative;
 }
 .ProseMirror th { font-weight: 600; background: var(--hover); text-align: left; }
-.ProseMirror td > p, .ProseMirror th > p { font-size: calc(14px * var(--editor-scale, 1)) !important; font-weight: 400; margin: 0 !important; }
+.ProseMirror td > p, .ProseMirror th > p { font-size: calc(var(--editor-font-size, 14px) * var(--editor-scale, 1)) !important; font-weight: 400; margin: 0 !important; }
 .ProseMirror .selectedCell::after {
   content: '';
   position: absolute;
@@ -594,7 +629,7 @@ input { font: inherit; color: inherit; }
 }
 .pm-find-match.active {
   background: var(--accent);
-  color: #000;
+  color: var(--accent-text);
   border-radius: 2px;
 }
 
@@ -656,7 +691,7 @@ input { font: inherit; color: inherit; }
   font-size: 12px;
   font-weight: 500;
 }
-.find-action:hover:not(:disabled) { background: var(--accent); color: #000; }
+.find-action:hover:not(:disabled) { background: var(--accent); color: var(--accent-text); }
 .find-action:disabled { opacity: 0.35; }
 
 /* ---------- paleta rápida (Ctrl+P / Ctrl+Shift+P) ---------- */
@@ -888,4 +923,6 @@ input { font: inherit; color: inherit; }
 .file-editor .ProseMirror { padding-top: 14px; tab-size: 4; }
 .file-editor .ProseMirror > * + * { margin-top: 0; }
 .file-editor .ProseMirror > p:first-child { font-size: inherit; font-weight: inherit; letter-spacing: normal; margin-bottom: 0; }
+/* fonte dos arquivos: "igual" herda a das notas; o tamanho acompanha o das notas nos dois casos */
+html[data-file-font='monoespacada'] .file-editor .ProseMirror { font-family: 'Cascadia Mono', Consolas, monospace; }
 .file-editor.read-only .ProseMirror { color: var(--text-2); }
