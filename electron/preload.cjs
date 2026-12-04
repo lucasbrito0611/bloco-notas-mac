@@ -40,6 +40,8 @@ contextBridge.exposeInMainWorld('notesApi', {
   openAttachment: (url) => ipcRenderer.invoke('attachments:open', url),
   cleanupAttachments: (referencedUrls) => ipcRenderer.invoke('attachments:cleanup', referencedUrls),
   version: () => ipcRenderer.invoke('app:version'),
+  // modo = 'auto' | 'claro' | 'escuro' (o processo principal ignora qualquer outro valor)
+  setTheme: (modo) => ipcRenderer.invoke('app:set-theme', modo),
   getUpdate: () => ipcRenderer.invoke('update:get'),
   downloadUpdate: () => ipcRenderer.invoke('update:download'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
