@@ -981,7 +981,7 @@ html[data-file-font='monoespacada'] .file-editor .ProseMirror { font-family: 'Ca
 .settings-spacer { flex: 1 0 18px; }
 .settings-foot { position: sticky; bottom: 0; display: flex; margin: 0 -22px; padding: 12px 22px; border-top: 1px solid var(--line); background: var(--popover-bg); }
 .btn.wide { flex: 0 0 auto; padding: 0 16px; }
-.btn:disabled { opacity: 0.5; }
+.settings-modal .btn:disabled { opacity: 0.5; }
 .confirm-inline { display: flex; align-items: center; gap: 8px; width: 100%; }
 .confirm-inline > span { flex: 1; }
 .confirm-inline .btn, .sc-notice-actions .btn { flex: 0 0 auto; height: 28px; padding: 0 14px; }

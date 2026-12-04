@@ -493,7 +493,8 @@ function AppearanceTab({ api }) {
 
 // ---------- a janela ----------
 
-const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+// O que o Tab alcança (a aba não selecionada e as caixinhas da prévia têm tabindex="-1" e ficam de fora).
+const FOCUSABLE = 'button:not([disabled]):not([tabindex="-1"]), input:not([disabled]):not([tabindex="-1"]), [tabindex="0"]'
 
 export function SettingsModal({ api, initialTab = 'atalhos', onClose }) {
   const [tab, setTab] = useState(initialTab === 'aparencia' ? 'aparencia' : 'atalhos')
