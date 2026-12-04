@@ -58,6 +58,8 @@ export declare const FONT_SIZE_RANGE: { min: 12; max: 24 }
 
 /** Aceita qualquer coisa (JSON velho, danificado, campo faltando) e devolve Settings válidas: completa com o padrão e limita faixas. Nunca lança. */
 export declare function normalizeSettings(raw: unknown): Settings
+/** Só a parte de aparência (usada pelo useSettings): campo inválido volta ao valor de `fallback`. */
+export declare function normalizeAppearance(raw: unknown, fallback?: Appearance): Appearance
 export declare function loadSettings(storage: Pick<Storage, 'getItem'>): Settings
 export declare function saveSettings(storage: Pick<Storage, 'setItem'>, settings: Settings): void
 /** Aplica a aparência na página (variáveis CSS e atributos data-* no <html>) e avisa o Electron do tema. Idempotente. */
@@ -99,6 +101,8 @@ export interface ShortcutAction {
   group: string // título do grupo na interface: 'Formatação', 'Linhas', 'Notas', 'Navegação', 'Busca e zoom'...
   scope: ShortcutScope // 'editor': roda dentro do editor TipTap (run). 'app': o App.jsx trata (switch no id).
   defaultKey: KeyString | null
+  /** Teclas extras que valem enquanto a ação está no padrão (ex.: zoom-in aceita também Ctrl+Shift+=). Só informativo para a interface. */
+  aliases?: KeyString[]
   /** Só scope 'editor': executa a ação no editor. Devolve true se tratou a tecla. */
   run?: (editor: Editor) => boolean
 }
@@ -107,6 +111,8 @@ export interface FixedShortcut {
   keys: string // texto para mostrar: 'Ctrl+D', 'Alt+Clique'...
   label: string
   group: string
+  /** Teclas canônicas que o atalho ocupa (usado por findConflict). Acordes e cliques não têm. */
+  match?: KeyString[]
 }
 
 export type Bindings = Record<string, KeyString | null> // id da ação → tecla em vigor (padrão + overrides)
@@ -119,9 +125,12 @@ export type Conflict = { type: 'action'; id: string; label: string } | { type: '
 
 export declare const ACTIONS: ShortcutAction[]
 export declare const FIXED_SHORTCUTS: FixedShortcut[]
+/** Ordem dos grupos de ACTIONS na interface. */
+export declare const SHORTCUT_GROUPS: string[]
+export declare function actionById(id: string): ShortcutAction | null
 
 export declare function resolveBindings(overrides: ShortcutOverrides): Bindings
-/** Tecla pressionada → KeyString. Usa event.code para letras, dígitos e símbolos (funciona em ABNT2, onde Ctrl+Alt vira AltGr e event.key sai "²"). null se só modificadores. */
+/** Tecla pressionada → KeyString. Letras e dígitos pelo event.code (funciona em ABNT2, onde Ctrl+Alt vira AltGr e event.key sai "²"); símbolos pelo event.key quando ele é confiável, com event.code de reserva (no ABNT2, "]" fica no code Backslash). null se só modificadores. */
 export declare function eventToKey(e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey'>): KeyString | null
 export declare function matchesKey(e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey'>, key: KeyString | null): boolean
 /** Para mostrar: 'Ctrl+Alt+ArrowUp' → 'Ctrl+Alt+↑'; null → ''. */
@@ -132,7 +141,7 @@ export declare function findConflict(bindings: Bindings, actionId: string, key: 
 export declare function actionForEvent(bindings: Bindings, e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey'>, scope: ShortcutScope): string | null
 
 // src/editor/shortcuts.js (extensão TipTap "CustomShortcuts")
-// buildExtensions({ getBindings }) em src/editor/extensions.js: getBindings() é chamado a cada tecla,
+// buildExtensions({ getBindings }) em src/editor/extensions.js (e buildPlainTextExtensions({ onChordChange, getBindings }) em src/editor/plainText.js, para os arquivos .txt/.md): getBindings() é chamado a cada tecla,
 // então mudar um atalho vale na hora, sem recriar o editor.
 export interface BuildExtensionsOptions {
   onFiles?: (editor: Editor, files: File[], pos?: number) => void
