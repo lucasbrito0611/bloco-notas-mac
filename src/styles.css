@@ -424,6 +424,7 @@ html[data-preview='off'] .note-item:not(.file-item) .note-preview { display: non
    O editor de arquivos .txt/.md ocupa a janela toda, como o Bloco de Notas. */
 .editor-scroll > .note-date, .editor-scroll > .editor:not(.file-editor) { max-width: var(--editor-max-width, none); margin-left: auto; margin-right: auto; }
 html[data-note-date='off'] .note-date { display: none; }
+html[data-note-date='off'] .editor:not(.file-editor) .ProseMirror { padding-top: 14px; }
 
 /* como no Mac, o texto ocupa a largura toda, alinhado à esquerda */
 .editor { user-select: text; }
