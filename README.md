@@ -36,9 +36,10 @@ Decidi construir o meu próprio. Este projeto recria a experiência do Notas do 
 - **Exportar uma nota** como PDF, Markdown ou texto, e **imprimir**, pela paleta de comandos (`Ctrl+Shift+P`).
 - **Proteção das notas**: o app salva antes de fechar, só abre uma janela por vez e, se o arquivo de notas for danificado, guarda uma cópia dele em vez de sobrescrevê-lo.
 - **Abrir arquivos .txt e .md**: com "Abrir com" → Notas, o arquivo abre numa pasta "Arquivos abertos" e o que eu escrevo é salvo nele mesmo, como no Bloco de Notas. Se eu quiser guardar o texto, "Salvar nas notas" copia para uma nota.
+- **Configurações** (`Ctrl+,`, a paleta ou o botão no pé da barra lateral): vejo e troco todos os atalhos, e escolho a fonte das notas, o tamanho do texto, o espaçamento entre linhas, a largura da coluna de texto, o tema (automático, claro ou escuro), a cor de destaque, se a primeira linha vira título, se a lista mostra a prévia, se a data aparece no topo da nota e a fonte dos arquivos `.txt`/`.md`. Tudo vale na hora, com uma prévia dentro da própria janela.
 - **Busca** que ignora acentos.
 - **Notas fixadas** no topo e lista agrupada por data (Hoje, Ontem, 7 dias…).
-- **Visual nativo do Windows 11**, com o efeito Mica na barra lateral e tema claro/escuro automático.
+- **Visual nativo do Windows 11**, com o efeito Mica na barra lateral e tema claro/escuro automático (ou fixo, nas Configurações).
 
 As notas ficam só no meu computador, em `%APPDATA%\Notas\notes.json`, e os anexos na pasta `%APPDATA%\Notas\anexos`. Não tem conta, nuvem nem internet.
 
@@ -97,6 +98,10 @@ npm run dev
 
 ## Atalhos
 
+Esses são os atalhos padrão. Quase todos dá para trocar em **Configurações › Atalhos** (`Ctrl+,`): clico no atalho e aperto as teclas novas. Se a tecla já for de outra ação, o app avisa e pergunta se quero trocar. Os de múltiplos cursores e os do Windows (copiar, colar, desfazer...) são fixos. O menu `Aa` também mostra o atalho de cada formato.
+
+Os atalhos com `Ctrl+Alt` funcionam no teclado ABNT2, onde o Windows trata `Ctrl+Alt` como `AltGr` (o preço é que `Ctrl+Alt+2` não digita mais o "²"; se eu precisar dele, troco o atalho).
+
 ### Geral e navegação
 
 | Atalho | Ação |
@@ -116,6 +121,7 @@ npm run dev
 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Aumentar / diminuir / redefinir zoom do editor |
 | `F2` ou duplo clique na pasta | Renomear pasta |
 | `Ctrl+Alt+P` | Imprimir a nota |
+| `Ctrl+,` | Abrir as Configurações |
 | `Ctrl+clique` num link | Abrir o link no navegador |
 
 ### Edição de linhas e blocos
@@ -155,7 +161,8 @@ npm run dev
 | `Ctrl+Shift+B` | Citação |
 | `Ctrl+Shift+L` ou `Ctrl+Shift+9` | Lista de verificação |
 | `Ctrl+Shift+7` / `8` | Lista numerada / com marcadores |
-| `Ctrl+Alt+0`..`3` | Texto normal / Título / Subtítulo / Subseção |
+| `Ctrl+Alt+1` / `2` / `3` | Título / Cabeçalho / Subcabeçalho |
+| `Ctrl+Alt+0` | Corpo (texto normal) |
 
 ## Como eu lanço uma versão nova
 
@@ -185,6 +192,7 @@ O ícone fica em `build/icon.svg`. Depois de editar, rode `npm run icon` para ge
 - [x] Links, exportar uma nota (PDF, Markdown, texto) e imprimir
 - [x] Proteção contra perda de notas (salvar ao fechar, cópia do arquivo danificado)
 - [x] Abrir e editar arquivos `.txt` e `.md` (e um app mais leve)
+- [x] Configurações: atalhos personalizáveis e aparência (fonte, tamanho, tema, cor de destaque...)
 - [ ] Sincronização entre computadores
 
 ---

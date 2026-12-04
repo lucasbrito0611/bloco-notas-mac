@@ -34,13 +34,19 @@ electron/storage.cjs      ler e gravar o notes.json com segurança: arquivo dani
 electron/exportNote.cjs   exportar UMA nota: JSON do TipTap → Markdown/texto, HTML de impressão, nomes de arquivo (sem Electron, testável)
 electron/printNote.cjs    PDF e impressão de uma nota numa janela escondida (usa Electron)
 electron/openFile.cjs     arquivos .txt/.md abertos pelo Windows: argv, codificação, quebra de linha, gravação atômica, registro de ids e fila (sem Electron, testável)
-src/App.jsx               a interface: pastas, lista de notas, editor, menus e aviso de atualização
+src/App.jsx               a interface: pastas, lista de notas, editor, menus, aviso de atualização e o switch das ações de atalho do App
 src/components/           FindBar (localizar/substituir), PaletteModal (Ctrl+P e Ctrl+Shift+P), ContextMenu (clique direito e ordenação)
+src/components/SettingsModal.jsx  janela de Configurações: aba Atalhos (ver, gravar, conflitos, restaurar) e aba Aparência (com prévia)
 src/components/FileEditor.jsx, useOpenFiles.js  editor dos arquivos .txt/.md e controle de gravação deles
 src/arquivos.js           lógica pura dos arquivos abertos: pasta virtual, estados, quando gravar, mensagens
 src/arquivoExterno.d.ts   contrato (só tipos) entre o processo principal e a interface para os arquivos .txt/.md
 src/notes.js              lógica pura das notas: título, prévia, nota vazia, datas, busca, ordenação, grupos, pastas, mover, duplicar, lixeira
 src/updates.js            estados do fluxo de atualização (modal, botão, download, instalação)
+src/atalhos.js            registro dos atalhos personalizáveis (ACTIONS, FIXED_SHORTCUTS), teclas, validação, conflitos, actionForEvent
+src/atalhosApp.js         atalhos do lado da interface: qual ação do App uma tecla dispara (globalActionFor) e a lógica da aba Atalhos
+src/configuracoes.js      aparência: opções, padrão, normalizar, ler/gravar no localStorage e applyAppearance (variáveis CSS e data-* no <html>)
+src/configuracoes.d.ts    contrato (só tipos) das Configurações: Settings, SettingsApi, atalhos, props da janela
+src/useConfiguracoes.js   hook useSettings: estado das Configurações, grava a cada mudança e aplica a aparência
 src/changelog.js          novidades de cada versão (janela "Novidades") e comparação de versões
 src/motion.js             animações: lista que se reorganiza (FLIP) e nota que recolhe ao ser apagada
 src/editor/extensions.js  lista de extensões do TipTap, usada pelo app e pelos testes
@@ -50,6 +56,7 @@ src/editor/blocks.js      atalhos de linhas e blocos no estilo do VS Code (mover
 src/editor/multiCursor.js múltiplos cursores (Ctrl+D, Ctrl+Alt+L, Alt+Clique...)
 src/editor/search.js      localizar e substituir dentro da nota
 src/editor/indent.js      recuo com Ctrl+] e Ctrl+[
+src/editor/shortcuts.js   extensão CustomShortcuts: roda as ações do editor pela tecla escolhida e engole as teclas antigas
 src/editor/plainText.js   texto simples ↔ documento do TipTap (uma linha = um parágrafo) e extensões do editor de arquivos
 src/editor/docText.js     mapeia texto plano ↔ posições do ProseMirror (usado pela busca e pelos cursores)
 src/styles.css            visual, com tokens de cor em :root e tema escuro via prefers-color-scheme
@@ -64,7 +71,7 @@ build/installer.nsh       registra o Notas para .txt e .md ("Abrir com", Aplicat
 
 A comunicação interface ↔ disco é feita por IPC: `window.notesApi.save(data)` → `ipcMain.handle('notes:save')`. É o equivalente local de um `fetch` para uma API.
 
-API exposta em `window.notesApi`: `load`, `save`, `saveAttachment({ name, type, bytes })`, `openAttachment(url)`, `cleanupAttachments(urlsEmUso)`, `exportNotes(data, urlsEmUso)`, `importNotes()`, `exportNote(formato, { title, html, doc })` (formato `'pdf' | 'md' | 'txt'`), `printNote({ title, html, doc })`, `onBeforeClose(callback)`, `confirmClose()`, `version`, `getUpdate`, `downloadUpdate`, `installUpdate`, `onUpdate(callback)`, e para os arquivos .txt/.md: `takeOpenFiles()`, `onOpenFiles(callback)`, `saveTextFile(id, texto, { overwrite })`, `reloadTextFile(id)`, `closeTextFile(id)` (tipos em `src/arquivoExterno.d.ts`). Todo método novo precisa de uma versão vazia em `src/main.jsx` (o `notesApi` de fallback), senão o `npm run dev` no navegador quebra.
+API exposta em `window.notesApi`: `load`, `save`, `saveAttachment({ name, type, bytes })`, `openAttachment(url)`, `cleanupAttachments(urlsEmUso)`, `exportNotes(data, urlsEmUso)`, `importNotes()`, `exportNote(formato, { title, html, doc })` (formato `'pdf' | 'md' | 'txt'`), `printNote({ title, html, doc })`, `onBeforeClose(callback)`, `confirmClose()`, `version`, `getUpdate`, `downloadUpdate`, `installUpdate`, `onUpdate(callback)`, `setTheme(modo)` (`'auto' | 'claro' | 'escuro'`, troca o `nativeTheme.themeSource`), e para os arquivos .txt/.md: `takeOpenFiles()`, `onOpenFiles(callback)`, `saveTextFile(id, texto, { overwrite })`, `reloadTextFile(id)`, `closeTextFile(id)` (tipos em `src/arquivoExterno.d.ts`). Todo método novo precisa de uma versão vazia em `src/main.jsx` (o `notesApi` de fallback), senão o `npm run dev` no navegador quebra.
 
 Coloque lógica nova que não dependa de React ou Electron em `src/notes.js` (ou em `electron/attachments.cjs`, se for do lado do disco) e escreva testes para ela.
 
@@ -138,6 +145,20 @@ Duplo clique ou "Abrir com" num `.txt`/`.md` chama `"Notas.exe" "caminho"`. O ar
 - **Não use `build.fileAssociations`.** A macro do electron-builder grava o valor padrão de `HKCU\Software\Classes\.txt` (toma o .txt do usuário), a desinstalação não desfaz isso (o .txt fica sem programa) e o comando sai sem aspas. No `installer.nsh`, nunca escreva nem apague o valor padrão de `.txt`/`.md`, nunca toque em `UserChoice` e não use `DeleteRegKey /ifempty` nessas chaves.
 - **O `customUnInstall` só apaga o registro fora de atualização** (`${ifNot} ${isUpdated}`): na atualização automática o instalador novo roda o desinstalador antigo, e apagar o ProgId nesse meio-tempo pode fazer o Windows desfazer a escolha do usuário.
 
+### Configurações (atalhos e aparência)
+
+Janela aberta por `Ctrl+,` (ação `open-settings`), pela paleta ("Abrir Configurações", "› Atalhos", "› Aparência"), pelo botão "Configurações" no pé da barra lateral e por "Personalizar atalhos…" no fim do menu `Aa`. Componente: `src/components/SettingsModal.jsx`; contrato em `src/configuracoes.d.ts`.
+
+- **Onde fica:** `localStorage`, chave `configuracoes`: `{ version: 1, appearance: { theme, accent, fontFamily, fontSize, lineSpacing, textWidth, firstLineAsTitle, showPreview, showNoteDate, fileFont }, shortcuts: { [idDaAção]: 'Ctrl+Shift+H' | null } }`. Em `shortcuts` só entra o que o usuário mudou (`null` = sem atalho); voltar ao padrão apaga a entrada. `normalizeSettings` aceita qualquer JSON e nunca lança. Não entra no `notes.json` nem no `.notas`.
+- **Aparência:** `applyAppearance` (em `configuracoes.js`) põe no `<html>` as variáveis `--editor-font`, `--editor-font-size`, `--editor-line-height`, `--editor-max-width` e os atributos `data-theme`, `data-accent`, `data-first-line`, `data-preview`, `data-note-date`, `data-file-font`; o CSS faz o resto. O `main.jsx` aplica antes do primeiro desenho (sem piscar) e o `useSettings` a cada mudança. O tema forçado vai para o Electron por `setTheme` e o CSS continua só com `prefers-color-scheme`. Com os padrões, o visual é o mesmo da 1.9.0: não mude isso ao mexer no `styles.css`. A prévia da aba Aparência usa as mesmas classes do editor e da lista (`.ProseMirror`, `.note-item`), então segue as mesmas regras.
+- **Teclas:** formato canônico `"Ctrl+Alt+Shift+Tecla"` (`eventToKey`, `formatKey` para mostrar). Letras e dígitos são lidos pelo `event.code` (posição física): no ABNT2, `Ctrl+Alt` chega como AltGr e o `event.key` vira "²", "ł"... Por isso em Dvorak/AZERTY o atalho segue a posição da tecla, não a letra (limitação conhecida). Com atalho em `Ctrl+Alt+<tecla>`, o caractere do AltGr dessa tecla deixa de ser digitado.
+- **Quem trata cada tecla:** ações `scope: 'editor'` rodam dentro do TipTap (`CustomShortcuts`, prioridade logo abaixo dos múltiplos cursores), que lê `getBindings()` a cada tecla: mudar um atalho não recria o editor. Ações `scope: 'app'` sobem até o `onKey` do `App.jsx`, que chama `globalActionFor` (em `atalhosApp.js`) e faz o `switch` em `runAppAction`. O `onKey` **não** ignora `defaultPrevented` (o ProseMirror já chamou `preventDefault` nas teclas do App) e só descarta um evento com AltGr quando nenhuma ação casou. Com janela aberta (Configurações, atualização, novidades, menu de contexto, renomeando) nada roda; com a paleta aberta, só `quick-open` e `command-palette`. Despache sempre por `actionForEvent`/`globalActionFor`, nunca comparando `e.key`: os aliases (`Ctrl+Shift+=`, `Ctrl+Shift+9`) e o teclado numérico só valem por eles.
+- **Exceção:** `Ctrl+Shift+L` (lista de verificação) com o foco fora do editor (lista, pastas) foca o editor e alterna, como antes da 1.10.0 (`editorActionFromOutside`, só para `fmt-task`).
+- **Atalho novo:** acrescente a ação em `ACTIONS` (`src/atalhos.js`) com `id`, `label`, `group` (um de `SHORTCUT_GROUPS`), `scope`, `defaultKey` e, no editor, `run(editor)`. Se for do App, ponha o `case` em `runAppAction` no `App.jsx`. A janela de Configurações, a paleta (`formatKey(bindings[id])`) e as dicas (`withShortcut`) pegam sozinhas. Não escreva tecla fixa em texto de interface.
+- **Atalhos fixos** (`FIXED_SHORTCUTS`): múltiplos cursores, os do sistema (Ctrl+C/V/X/Z/Y/A), F2/F3, setas e Delete da lista. Aparecem só para consulta e contam como conflito. `validateKey` recusa as teclas reservadas (do Windows e do menu do Electron: `Ctrl+Shift+I`, `Ctrl+R`). Os aceleradores do menu do Electron (`Ctrl+W`, `F11`) agem antes da página, inclusive enquanto a janela está gravando uma tecla.
+- **Conflito:** gravar a tecla de outra ação pergunta "Trocar" (a outra fica sem atalho) ou "Cancelar". "Restaurar" uma ação também confere conflito (`restoreConflict`): sem isso, duas ações teriam a mesma tecla e, no editor, as duas rodariam.
+- **Múltiplos cursores no ABNT2:** `multiCursor.js` reconhece `Ctrl+Alt+L/U/↑/↓` com AltGr pelo `event.code`; qualquer outra tecla com AltGr segue digitando.
+
 ### Limpeza de anexos
 
 Depois de apagar algo de vez, e toda vez que o app abre, a interface manda para o `main.cjs` a lista de anexos ainda usados (`attachmentUrls`, que inclui as notas no lixo). O `main.cjs` apaga da pasta `anexos` os arquivos que não estão na lista (`orphanFiles`), **mas só os com mais de 1 hora**: um anexo recém-colado já está no disco, mas pode ainda não ter sido salvo na nota.
@@ -202,7 +223,9 @@ Use `minor` para recursos novos e `patch` para correções. A versão do `packag
 - **Notas vazias somem** ao trocar de nota, como no Mac. Isso é intencional (`selectNote` e `newNote` em `App.jsx`).
 - **`setEditable` dispara o `onUpdate`.** No TipTap, `editor.setEditable(x)` emite o evento `update`, e o `onUpdate` do app grava `updatedAt = agora`. Use sempre `setEditable(x, false)`. Na v1.3.0 isso fazia toda nota aberta pular para "Hoje", e com a importação faria uma nota só vista "ganhar" de uma editada de verdade.
 - **Links (`src/editor/link.js`).** O `StarterKit` do TipTap 3 já inclui a extensão Link: configure-a por `StarterKit.configure({ link })` em vez de adicionar `@tiptap/extension-link` (duas cópias quebram o editor). Só `http`, `https` e `mailto` são aceitos, validados com `new URL`. O autolink chama `isAllowedUri` com o texto cru (`www.exemplo.com`), por isso `linkableHrefOf` vem antes. No Windows, `Ctrl` é o modificador de seleção de nó do ProseMirror, então o Ctrl+clique é tratado em `handleClick` devolvendo `true`. O clique simples em link de bloco não editável (lixeira) navegaria a janela do app: o `click` faz `preventDefault`. `Ctrl+K` e `Alt+Clique` já são do multi-cursor, não use para links.
-- **Atalho de imprimir.** `Ctrl+Alt+P` é tratado antes do teste de AltGr em `App.jsx`, porque em teclados ABNT2 o Windows pode marcar `Ctrl+Alt` como AltGr. Por isso ele confere `e.key === 'p'`.
+- **AltGr no ABNT2.** No Windows, `Ctrl+Alt` é o mesmo que AltGr: `Ctrl+Alt+2` chega com `event.key === '²'` e `getModifierState('AltGraph')`. O `prosemirror-keymap` não acha `Mod-Alt-2` nesses casos, por isso os atalhos do projeto casam pelo `event.code` (veja "Configurações"). Teste com evento sintético trocando o `getModifierState` (o jsdom ignora o AltGraph no construtor): veja `tests/vscode.test.js` e `tests/atalhosApp.test.js`.
+- **`Ctrl+Enter` tem três papéis no TipTap.** Além de "inserir linha abaixo" (`ins-below`), a tecla quebra linha e sai do bloco de código. Se o usuário trocar `ins-below`, a tecla antiga é engolida e esses dois somem junto (`Shift+Enter` continua quebrando linha). A janela de Configurações avisa.
+- **Testar com a janela atrás de outras.** Com a janela encoberta, o Chromium pausa o `requestAnimationFrame` e o `focus()` do TipTap não acontece. Para testes automáticos (CDP), abra o Electron com `--disable-backgrounding-occluded-windows --disable-renderer-backgrounding`.
 - **Fechar a janela espera a interface.** Se mexer no `close` do `main.cjs`, lembre que `quitAndInstall` (atualização) passa por ele. O limite de 2 s evita travar, mas esse fluxo só foi verificado por leitura de código.
 - **Comandos de tabela, um por vez.** `addRowAfter`, `addColumnAfter` etc. não funcionam encadeados na mesma `chain()` (as posições ficam desatualizadas e dá "Position out of range"). Rode um comando por chamada.
 - **Testar o app sem mexer nas notas de verdade.** O app instalado e o `npm start` usam a mesma pasta `%APPDATA%\Notas`. Para testes, defina `NOTAS_DATA_DIR` com outra pasta (veja `main.cjs`).
@@ -219,8 +242,8 @@ A lista fica no [README.md](README.md), na seção "Próximos passos". Ao termin
 - Visual inspirado no Notas do Mac, mas com os botões de janela nativos do Windows 11 e o efeito Mica.
 - Fonte **Inter** (`@fontsource-variable/inter`, importada em `src/main.jsx` e incluída no app), no lugar da SF Pro, que só pode ser usada em aparelhos da Apple.
 - Ícones desenhados a partir da **Lucide** (licença ISC), copiados para o mapa `ICONS` em `App.jsx`. Não copie os SF Symbols da Apple.
-- Como no Mac: a barra de pastas começa escondida (a escolha fica no `localStorage`, chave `barraLateralAberta`); apagar e nova nota ficam em cima da lista; na barra do editor, a formatação fica à esquerda e a busca no meio; a nota selecionada fica cinza, e amarela só quando o foco está na lista.
-- Cor de destaque amarela (`--accent`); links em azul (`--link`); ações destrutivas em `--danger`. Sempre defina cores como variáveis em `:root` e o equivalente no tema escuro.
+- Como no Mac: a barra de pastas começa escondida (a escolha fica no `localStorage`, chave `barraLateralAberta`); apagar e nova nota ficam em cima da lista; na barra do editor, a formatação fica à esquerda e a busca no meio; a nota selecionada fica cinza, e na cor de destaque (amarela por padrão) só quando o foco está na lista.
+- Cor de destaque amarela por padrão (`--accent`; o usuário pode trocar nas Configurações, por `data-accent`, e cada cor define também `--accent-soft` e `--accent-text`); links em azul (`--link`); ações destrutivas em `--danger`. Sempre defina cores como variáveis em `:root` e o equivalente no tema escuro.
 - Atalhos usam `Ctrl` (padrão do Windows), não `Cmd`.
 - Mantenha o README em primeira pessoa, como se fosse o Lucas falando.
 - **Commits saem só no nome do Lucas.** Não adicione `Co-Authored-By: Claude` nem "Generated with Claude Code" em commits ou PRs.

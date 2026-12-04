@@ -3,6 +3,15 @@
 // Antes de `npm version`, adicione aqui a entrada da versão nova: sem ela os testes falham e o release não sai.
 export const CHANGELOG = [
   {
+    version: '1.10.0',
+    items: [
+      'Nova janela de Configurações. Abra com Ctrl+, (Ctrl e vírgula), pela paleta de comandos (Ctrl+Shift+P) ou pelo botão Configurações no pé da barra de pastas.',
+      'Veja todos os atalhos de teclado num lugar só e troque os que quiser: clique no atalho e aperte as teclas novas. Se a combinação já for usada por outra coisa, o Notas avisa e pergunta se você quer trocar.',
+      'Os cabeçalhos agora têm atalho à vista: o menu Aa mostra Ctrl+Alt+1 (Título), Ctrl+Alt+2 (Cabeçalho), Ctrl+Alt+3 (Subcabeçalho) e Ctrl+Alt+0 (Corpo), e esses atalhos passaram a funcionar no teclado brasileiro (ABNT2). Os atalhos de múltiplos cursores com Ctrl+Alt também.',
+      'Deixe as notas do seu jeito: escolha a fonte, o tamanho do texto, o espaçamento entre as linhas, a largura do texto, o tema (claro, escuro ou igual ao Windows) e a cor de destaque. Também dá para desligar o título automático na primeira linha, a prévia na lista e a data no topo da nota, e escolher uma fonte de máquina de escrever para os arquivos .txt e .md.',
+    ],
+  },
+  {
     version: '1.9.0',
     items: [
       'Agora o Notas abre arquivos de texto (.txt) e Markdown (.md). Clique com o botão direito no arquivo, escolha "Abrir com" e depois Notas. O que você escrever é salvo no próprio arquivo, como no Bloco de Notas.',
